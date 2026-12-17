@@ -8,8 +8,9 @@ Strict Go parser for CSS, SCSS and Tailwind CSS with exact byte offsets, in one 
 
 ## Commands
 
-- Finish only when `just ready` and `GOTOOLCHAIN=go1.26.0 go test ./...` pass.
-- Lint with `just lint`; a bare `golangci-lint run` without `--allow-parallel-runners` refuses to run beside another instance.
+- Finish only when `task ready` and `GOTOOLCHAIN=go1.26.0 go test ./...` pass.
+- The shared tasks (`lint-config`, `fmt`, `lint`, `test`, `ready`) come from the `fndtnlabs/ci` release that `Taskfile.yml` includes, pinned by its checksum; the Taskfile adds `build` and `fuzz`.
+- `.golangci.yml` is generated: `task lint-config` merges that release's `base.yml` with `.golangci.local.yml`, and `lint` and `fmt` run it first. Change the local file, never the generated one, and commit both.
 - `go test -run 'TestGoldens/^<dialect>$/^<name>$' -update .` rewrites one golden from the code's output; read the diff before keeping it.
 - `go test -run TestCSSParsingTests -update .` rewrites `testdata/css-parsing-tests/divergences.txt`; give each new entry a reason in place of `unexplained`.
 - Regenerate a vendored suite under `testdata/*/` only with the script and pins in that folder's `README.md`.

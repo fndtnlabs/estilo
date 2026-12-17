@@ -100,21 +100,21 @@ func (c *scssChecker) report(span Span, code ErrorCode) {
 	c.errors = append(c.errors, Error{Span: span, Code: code})
 }
 
-func (c *scssChecker) finish(p *scssParser) {
-	if !p.failed {
+func (c *scssChecker) finish(parser *scssParser) {
+	if !parser.failed {
 		return
 	}
 
-	within := p.err.Span
-	if p.atEnd {
-		within = p.fallback
+	within := parser.err.Span
+	if parser.atEnd {
+		within = parser.fallback
 	}
 
 	if c.reportedWithin(within) {
 		return
 	}
 
-	c.errors = append(c.errors, p.err)
+	c.errors = append(c.errors, parser.err)
 }
 
 func (c *scssChecker) reportedWithin(within Span) bool {

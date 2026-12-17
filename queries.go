@@ -62,7 +62,11 @@ func (s *Sheet) Normalized(span Span) string {
 			space = text.Len() > 0
 
 			continue
-		default:
+		case IdentToken, FunctionToken, AtKeywordToken, HashToken, StringToken, BadStringToken,
+			URLToken, BadURLToken, DelimToken, NumberToken, PercentageToken, DimensionToken,
+			CDOToken, CDCToken, ColonToken, SemicolonToken, CommaToken, OpenSquareToken,
+			CloseSquareToken, OpenParenToken, CloseParenToken, OpenCurlyToken, CloseCurlyToken,
+			InterpolationToken, VariableToken, endOfTokens:
 		}
 
 		if space {
@@ -279,34 +283,37 @@ func (s *Sheet) Classes(skipped ...string) iter.Seq[Span] {
 
 func (s *Sheet) yieldClasses(prelude []Token, skipped []string, yield func(Span) bool) bool {
 	for index := 0; index < len(prelude); index++ {
-		token := prelude[index]
-
 		if s.isSkipped(prelude, index, skipped) {
 			index = blockEnd(prelude, index)
 
 			continue
 		}
 
-		if token.Kind != DelimToken || s.Source[token.Start] != '.' {
+		name, found := s.className(prelude, index)
+		if !found {
 			continue
 		}
 
-		next := index + 1
-		for next < len(prelude) && prelude[next].Kind == CommentToken {
-			next++
-		}
-
-		if next == len(prelude) || prelude[next].Kind != IdentToken {
-			continue
-		}
-
-		index = next
+		index = name
 		if !yield(prelude[index].Span) {
 			return false
 		}
 	}
 
 	return true
+}
+
+func (s *Sheet) className(prelude []Token, dot int) (int, bool) {
+	if prelude[dot].Kind != DelimToken || s.Source[prelude[dot].Start] != '.' {
+		return dot, false
+	}
+
+	name := dot + 1
+	for name < len(prelude) && prelude[name].Kind == CommentToken {
+		name++
+	}
+
+	return name, name < len(prelude) && prelude[name].Kind == IdentToken
 }
 
 func (s *Sheet) isSkipped(prelude []Token, index int, skipped []string) bool {

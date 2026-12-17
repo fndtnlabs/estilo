@@ -9,6 +9,7 @@ type stop uint8
 const (
 	stopNever stop = iota
 	stopComma
+	stopFunctionArgument
 	stopComparison
 	stopForKeyword
 )
@@ -22,7 +23,7 @@ func (p *scssParser) stopsAt(until stop) bool {
 	index := p.next(p.pos)
 
 	switch until {
-	case stopComma:
+	case stopComma, stopFunctionArgument:
 		return p.kind(index) == CommaToken
 	case stopComparison:
 		if p.isDelim(index, "=") {
@@ -32,9 +33,10 @@ func (p *scssParser) stopsAt(until stop) bool {
 		return p.isDelim(index, "<") || p.isDelim(index, ">")
 	case stopForKeyword:
 		return p.keyword(index, "to") || p.keyword(index, "through")
-	default:
-		return false
+	case stopNever:
 	}
+
+	return false
 }
 
 type progress uint8
@@ -45,7 +47,7 @@ const (
 	afterComma
 )
 
-func (p *scssParser) expression(until stop, singleEquals bool) bool {
+func (p *scssParser) expression(until stop) bool {
 	if !p.descend() {
 		return false
 	}
@@ -65,7 +67,7 @@ func (p *scssParser) expression(until stop, singleEquals bool) bool {
 			break
 		}
 
-		state = p.continuation(state == afterOperand, singleEquals)
+		state = p.continuation(state, until)
 	}
 
 	return !p.failed
@@ -77,12 +79,12 @@ func (p *scssParser) operand() progress {
 	return afterOperand
 }
 
-func (p *scssParser) continuation(operand, singleEquals bool) progress {
+func (p *scssParser) continuation(previous progress, until stop) progress {
 	index := p.pos
 
 	switch p.kind(index) {
 	case CommaToken:
-		if !operand {
+		if previous != afterOperand {
 			p.fail(ErrInvalidExpression, index)
 		}
 
@@ -90,20 +92,25 @@ func (p *scssParser) continuation(operand, singleEquals bool) progress {
 
 		return afterComma
 	case DelimToken:
-		return p.delimContinuation(operand, singleEquals)
+		return p.delimContinuation(previous, until)
 	case IdentToken:
 		if p.isOperatorKeyword(index) {
-			return p.operator(operand, false)
+			return p.operator(previous)
 		}
 
 		return p.operand()
-	default:
-		if !p.startsOperand(index) {
-			return ended
-		}
-
-		return p.operand()
+	case WhitespaceToken, CommentToken, FunctionToken, AtKeywordToken, HashToken, StringToken,
+		BadStringToken, URLToken, BadURLToken, NumberToken, PercentageToken, DimensionToken,
+		CDOToken, CDCToken, ColonToken, SemicolonToken, OpenSquareToken, CloseSquareToken,
+		OpenParenToken, CloseParenToken, OpenCurlyToken, CloseCurlyToken, LineCommentToken,
+		InterpolationToken, VariableToken, endOfTokens:
 	}
+
+	if !p.startsOperand(index) {
+		return ended
+	}
+
+	return p.operand()
 }
 
 func (p *scssParser) startsOperand(index int) bool {
@@ -113,9 +120,12 @@ func (p *scssParser) startsOperand(index int) bool {
 		InterpolationToken, NumberToken, PercentageToken, DimensionToken,
 		IdentToken:
 		return true
-	default:
-		return false
+	case WhitespaceToken, CommentToken, FunctionToken, AtKeywordToken, DelimToken, CDOToken,
+		CDCToken, ColonToken, SemicolonToken, CommaToken, CloseSquareToken, CloseParenToken,
+		OpenCurlyToken, CloseCurlyToken, LineCommentToken, endOfTokens:
 	}
+
+	return false
 }
 
 func (p *scssParser) isOperatorKeyword(index int) bool {
@@ -125,38 +135,39 @@ func (p *scssParser) isOperatorKeyword(index int) bool {
 		name[0] == 'o' && strings.EqualFold(name, orWord)
 }
 
-func (p *scssParser) delimContinuation(operand, singleEquals bool) progress {
+func (p *scssParser) delimContinuation(previous progress, until stop) progress {
 	index := p.pos
 
 	switch p.text(index) {
 	case "=":
-		return p.equals(operand, singleEquals)
+		return p.equals(previous, until)
 	case "!":
-		return p.bang(operand)
-	case "<", ">", "*", "%":
-		return p.binary(operand)
+		return p.bang(previous)
+	case "%":
+		return p.modulo(previous)
+	case "<", ">", "*":
+		return p.binary(previous)
 	default:
-		return p.signedContinuation(operand)
+		return p.signedContinuation(previous)
 	}
 }
 
-func (p *scssParser) binary(operand bool) progress {
-	operator := p.text(p.pos)
-	if operator != "*" && operator != "%" && p.adjacentDelim(p.pos+1, "=") {
+func (p *scssParser) binary(previous progress) progress {
+	if p.text(p.pos) != "*" && p.adjacentDelim(p.pos+1, "=") {
 		p.pos++
 	}
 
-	return p.operator(operand, operator == "%")
+	return p.operator(previous)
 }
 
-func (p *scssParser) signedContinuation(operand bool) progress {
+func (p *scssParser) signedContinuation(previous progress) progress {
 	index := p.pos
 
 	switch p.text(index) {
 	case "+", "/":
-		return p.signOrOperator(operand)
+		return p.signOrOperator(previous)
 	case "-":
-		return p.minus(operand)
+		return p.minus(previous)
 	case ".":
 		return p.dot()
 	default:
@@ -169,12 +180,12 @@ func (p *scssParser) signedContinuation(operand bool) progress {
 	}
 }
 
-func (p *scssParser) signOrOperator(operand bool) progress {
-	if !operand {
+func (p *scssParser) signOrOperator(previous progress) progress {
+	if previous != afterOperand {
 		return p.operand()
 	}
 
-	return p.operator(operand, false)
+	return p.operator(previous)
 }
 
 func (p *scssParser) dot() progress {
@@ -185,29 +196,29 @@ func (p *scssParser) dot() progress {
 	return ended
 }
 
-func (p *scssParser) equals(operand, singleEquals bool) progress {
+func (p *scssParser) equals(previous progress, until stop) progress {
 	index := p.pos
 	if p.adjacentDelim(index+1, "=") {
 		p.pos++
 
-		return p.operator(operand, false)
+		return p.operator(previous)
 	}
 
-	if !singleEquals {
+	if until != stopFunctionArgument {
 		p.fail(ErrInvalidExpression, index)
 
 		return ended
 	}
 
-	return p.operator(operand, false)
+	return p.operator(previous)
 }
 
-func (p *scssParser) bang(operand bool) progress {
+func (p *scssParser) bang(previous progress) progress {
 	index := p.pos
 	if p.adjacentDelim(index+1, "=") {
 		p.pos++
 
-		return p.operator(operand, false)
+		return p.operator(previous)
 	}
 
 	if !p.startsImportant(index) {
@@ -236,7 +247,7 @@ func (p *scssParser) startsImportant(bang int) bool {
 	return first == 'i' || first == 'I'
 }
 
-func (p *scssParser) minus(operand bool) progress {
+func (p *scssParser) minus(previous progress) progress {
 	index := p.pos
 
 	switch {
@@ -244,28 +255,42 @@ func (p *scssParser) minus(operand bool) progress {
 		p.fail(ErrInvalidExpression, index)
 
 		return ended
-	case p.adjacentKind(index+1, InterpolationToken), !operand:
+	case p.adjacentKind(index+1, InterpolationToken), previous != afterOperand:
 		return p.operand()
 	default:
-		return p.operator(operand, false)
+		return p.operator(previous)
 	}
 }
 
-func (p *scssParser) operator(operand, modulo bool) progress {
-	if !operand {
-		p.fail(ErrInvalidExpression, p.pos)
-
+func (p *scssParser) operator(previous progress) progress {
+	if !p.consumeOperator(previous) {
 		return ended
+	}
+
+	return p.operand()
+}
+
+func (p *scssParser) modulo(previous progress) progress {
+	if !p.consumeOperator(previous) {
+		return ended
+	}
+
+	if !p.lookingAtExpression() {
+		return afterOperand
+	}
+
+	return p.operand()
+}
+
+func (p *scssParser) consumeOperator(previous progress) bool {
+	if previous != afterOperand {
+		return p.fail(ErrInvalidExpression, p.pos)
 	}
 
 	p.pos++
 	p.skip()
 
-	if modulo && !p.lookingAtExpression() {
-		return afterOperand
-	}
-
-	return p.operand()
+	return true
 }
 
 func (p *scssParser) lookingAtExpression() bool {
@@ -310,9 +335,13 @@ func (p *scssParser) single() bool {
 		return p.identifierLike()
 	case DelimToken:
 		return p.singleDelim()
-	default:
-		return p.literal()
+	case WhitespaceToken, CommentToken, FunctionToken, AtKeywordToken, StringToken, BadStringToken,
+		URLToken, BadURLToken, CDOToken, CDCToken, ColonToken, SemicolonToken, CommaToken,
+		CloseSquareToken, CloseParenToken, OpenCurlyToken, CloseCurlyToken, LineCommentToken,
+		VariableToken, endOfTokens:
 	}
+
+	return p.literal()
 }
 
 func (p *scssParser) literal() bool {
@@ -327,9 +356,14 @@ func (p *scssParser) literal() bool {
 		p.pos++
 
 		return true
-	default:
-		return p.fail(ErrInvalidExpression, index)
+	case WhitespaceToken, CommentToken, IdentToken, FunctionToken, AtKeywordToken, HashToken,
+		DelimToken, NumberToken, PercentageToken, DimensionToken, CDOToken, CDCToken, ColonToken,
+		SemicolonToken, CommaToken, OpenSquareToken, CloseSquareToken, OpenParenToken,
+		CloseParenToken, OpenCurlyToken, CloseCurlyToken, LineCommentToken, InterpolationToken,
+		endOfTokens:
 	}
+
+	return p.fail(ErrInvalidExpression, index)
 }
 
 func (p *scssParser) singleDelim() bool {
@@ -391,7 +425,7 @@ func (p *scssParser) parentheses() bool {
 		return p.expect(CloseParenToken)
 	}
 
-	if !p.expression(stopComma, false) {
+	if !p.expression(stopComma) {
 		return false
 	}
 
@@ -404,14 +438,19 @@ func (p *scssParser) parentheses() bool {
 		p.pos++
 
 		return p.listItems()
-	default:
-		return p.expect(CloseParenToken)
+	case WhitespaceToken, CommentToken, IdentToken, FunctionToken, AtKeywordToken, HashToken,
+		StringToken, BadStringToken, URLToken, BadURLToken, DelimToken, NumberToken,
+		PercentageToken, DimensionToken, CDOToken, CDCToken, SemicolonToken, OpenSquareToken,
+		CloseSquareToken, OpenParenToken, CloseParenToken, OpenCurlyToken, CloseCurlyToken,
+		LineCommentToken, InterpolationToken, VariableToken, endOfTokens:
 	}
+
+	return p.expect(CloseParenToken)
 }
 
 func (p *scssParser) listItems() bool {
 	for p.lookingAtExpression() {
-		if !p.expression(stopComma, false) {
+		if !p.expression(stopComma) {
 			return false
 		}
 
@@ -426,7 +465,7 @@ func (p *scssParser) listItems() bool {
 }
 
 func (p *scssParser) mapPairs() bool {
-	if !p.expression(stopComma, false) {
+	if !p.expression(stopComma) {
 		return false
 	}
 
@@ -437,8 +476,8 @@ func (p *scssParser) mapPairs() bool {
 			break
 		}
 
-		if !p.expression(stopComma, false) || !p.expect(ColonToken) ||
-			!p.expression(stopComma, false) {
+		if !p.expression(stopComma) || !p.expect(ColonToken) ||
+			!p.expression(stopComma) {
 			return false
 		}
 	}
@@ -456,11 +495,11 @@ func (p *scssParser) bracketed() bool {
 		return true
 	}
 
-	return p.expression(stopNever, false) && p.expect(CloseSquareToken)
+	return p.expression(stopNever) && p.expect(CloseSquareToken)
 }
 
 func (p *scssParser) interpolation() bool {
 	p.pos++
 
-	return p.expression(stopNever, false) && p.expect(CloseCurlyToken)
+	return p.expression(stopNever) && p.expect(CloseCurlyToken)
 }

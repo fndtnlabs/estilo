@@ -45,7 +45,7 @@ func (t *tokenizer) interpolationEnd(index int, reportUnclosed bool) (int, bool)
 	switch {
 	case ok && t.scans[found].holdsIn(len(t.source)):
 	case t.nesting == 0 && !t.quiet:
-		return t.scanOutermostInterpolation(index, reportUnclosed)
+		return t.scanOutermostInterpolation(index)
 	case t.nesting >= maxNesting:
 		found = t.tooDeepInterpolation(index)
 	default:
@@ -82,10 +82,10 @@ func (t *tokenizer) newScan(index int) int {
 	return found
 }
 
-func (t *tokenizer) scanOutermostInterpolation(index int, reportUnclosed bool) (int, bool) {
+func (t *tokenizer) scanOutermostInterpolation(index int) (int, bool) {
 	end, closed := t.scanInterpolationBody(index)
 
-	if reportUnclosed && !closed {
+	if !closed {
 		t.report(ErrUnclosedInterpolation, index, index+len("#{"))
 	}
 
@@ -139,7 +139,11 @@ func (t *tokenizer) interpolationBodyEnd() (int, bool) {
 			}
 
 			depth--
-		default:
+		case WhitespaceToken, CommentToken, IdentToken, FunctionToken, AtKeywordToken, HashToken,
+			StringToken, BadStringToken, URLToken, BadURLToken, DelimToken, NumberToken,
+			PercentageToken, DimensionToken, CDOToken, CDCToken, ColonToken, SemicolonToken,
+			CommaToken, OpenSquareToken, CloseSquareToken, OpenParenToken, CloseParenToken,
+			LineCommentToken, VariableToken, endOfTokens:
 		}
 	}
 
@@ -159,27 +163,31 @@ func newInterpolationReader(source string, dialect *Dialect) interpolationReader
 }
 
 func (r *interpolationReader) tokens(start, end int) ([]Token, bool) {
-	t := &r.tokenizer
-	t.source, t.pos, t.raw = r.source[:end], start+len("#{"), false
-	t.tokens = make([]Token, 1, interpolationTokens)
-	t.tokens[0] = Token{Span: Span{Start: start, End: t.pos}, Kind: InterpolationToken}
+	scanner := &r.tokenizer
+	scanner.source, scanner.pos, scanner.raw = r.source[:end], start+len("#{"), false
+	scanner.tokens = make([]Token, 1, interpolationTokens)
+	scanner.tokens[0] = Token{Span: Span{Start: start, End: scanner.pos}, Kind: InterpolationToken}
 	depth := 0
 
-	for t.pos < len(t.source) {
-		switch t.appendToken().Kind {
+	for scanner.pos < len(scanner.source) {
+		switch scanner.appendToken().Kind {
 		case InterpolationToken, OpenCurlyToken:
 			depth++
 		case CloseCurlyToken:
 			if depth == 0 {
-				return t.tokens, true
+				return scanner.tokens, true
 			}
 
 			depth--
-		default:
+		case WhitespaceToken, CommentToken, IdentToken, FunctionToken, AtKeywordToken, HashToken,
+			StringToken, BadStringToken, URLToken, BadURLToken, DelimToken, NumberToken,
+			PercentageToken, DimensionToken, CDOToken, CDCToken, ColonToken, SemicolonToken,
+			CommaToken, OpenSquareToken, CloseSquareToken, OpenParenToken, CloseParenToken,
+			LineCommentToken, VariableToken, endOfTokens:
 		}
 	}
 
-	return t.tokens, false
+	return scanner.tokens, false
 }
 
 func (t *tokenizer) use(found int, reportUnclosed bool) {
@@ -187,28 +195,31 @@ func (t *tokenizer) use(found int, reportUnclosed bool) {
 		return
 	}
 
+	item := scanItem{nested: found + 1, unclosed: reportUnclosed}
+
 	if len(t.sinks) > 0 {
 		sink := &t.scans[t.sinks[len(t.sinks)-1]]
-		sink.items = append(sink.items, scanItem{nested: found + 1, unclosed: reportUnclosed})
+		sink.items = append(sink.items, item)
 
 		return
 	}
 
-	t.replay(found, reportUnclosed)
+	t.replay(item)
 }
 
-func (t *tokenizer) replay(found int, reportUnclosed bool) {
-	for _, item := range t.scans[found].items {
-		if item.nested == 0 {
-			t.errors = append(t.errors, item.err)
+func (t *tokenizer) replay(item scanItem) {
+	if item.nested == 0 {
+		t.errors = append(t.errors, item.err)
 
-			continue
-		}
-
-		t.replay(item.nested-1, item.unclosed)
+		return
 	}
 
-	if reportUnclosed && !t.scans[found].closed {
+	found := item.nested - 1
+	for _, inner := range t.scans[found].items {
+		t.replay(inner)
+	}
+
+	if item.unclosed && !t.scans[found].closed {
 		t.errors = append(t.errors, Error{
 			Span: Span{Start: t.scans[found].start, End: t.scans[found].start + len("#{")},
 			Code: ErrUnclosedInterpolation,

@@ -6,19 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fndtn-sh/estilo"
+	"github.com/fndtnlabs/estilo"
 )
 
 func FuzzParse(f *testing.F) {
-	for _, path := range goldenPaths(f) {
-		f.Add(readGolden(f, path).input(f))
-	}
-
-	for _, source := range tokenizerInputs(f) {
-		f.Add(source)
-	}
-
-	for _, source := range parsingInputs(f) {
+	for _, source := range fuzzSeeds(f) {
 		f.Add(source)
 	}
 
@@ -39,6 +31,19 @@ func FuzzParse(f *testing.F) {
 			}
 		}
 	})
+}
+
+func fuzzSeeds(tb testing.TB) []string {
+	tb.Helper()
+
+	seeds := []string{}
+	for _, path := range goldenPaths(tb) {
+		seeds = append(seeds, readGolden(tb, path).input(tb))
+	}
+
+	seeds = append(seeds, tokenizerInputs(tb)...)
+
+	return append(seeds, parsingInputs(tb)...)
 }
 
 func fuzzWindow(source string) estilo.Span {

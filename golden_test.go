@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fndtn-sh/estilo"
+	"github.com/fndtnlabs/estilo"
 )
 
 const (

@@ -300,7 +300,10 @@ func describe(source string, tokens []Token) string {
 		case IdentToken, FunctionToken, StringToken, URLToken,
 			DelimToken, NumberToken, LineCommentToken, VariableToken:
 			described[index] += strconv.Quote(source[token.Start:token.End])
-		default:
+		case WhitespaceToken, CommentToken, AtKeywordToken, HashToken, BadStringToken, BadURLToken,
+			PercentageToken, DimensionToken, CDOToken, CDCToken, ColonToken, SemicolonToken,
+			CommaToken, OpenSquareToken, CloseSquareToken, OpenParenToken, CloseParenToken,
+			OpenCurlyToken, CloseCurlyToken, InterpolationToken, endOfTokens:
 		}
 	}
 

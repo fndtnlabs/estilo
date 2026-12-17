@@ -5,10 +5,10 @@ import (
 )
 
 func (c *scssChecker) mediaRule(node *Node, around scssContext) {
-	p := c.preludeParser(node)
-	p.mediaQueryList()
-	p.expectEnd(ErrInvalidPrelude)
-	c.finish(p)
+	parser := c.preludeParser(node)
+	parser.mediaQueryList()
+	parser.expectEnd(ErrInvalidPrelude)
+	c.finish(parser)
 	c.block(node.Children, around)
 }
 
@@ -168,25 +168,25 @@ func (p *scssParser) mediaInParens() {
 }
 
 func (p *scssParser) mediaFeature() {
-	if !p.expression(stopComparison, false) {
+	if !p.expression(stopComparison) {
 		return
 	}
 
 	if p.kind(p.pos) == ColonToken {
 		p.pos++
-		p.expression(stopNever, false)
+		p.expression(stopNever)
 
 		return
 	}
 
 	first := p.comparison()
-	if first == "" || !p.expression(stopComparison, false) {
+	if first == "" || !p.expression(stopComparison) {
 		return
 	}
 
 	if first != "=" && p.isDelim(p.pos, first) {
 		p.comparison()
-		p.expression(stopComparison, false)
+		p.expression(stopComparison)
 	}
 }
 
@@ -206,10 +206,10 @@ func (p *scssParser) comparison() string {
 }
 
 func (c *scssChecker) supportsRule(node *Node, around scssContext) {
-	p := c.preludeParser(node)
-	p.supportsCondition()
-	p.expectEnd(ErrInvalidPrelude)
-	c.finish(p)
+	parser := c.preludeParser(node)
+	parser.supportsCondition()
+	parser.expectEnd(ErrInvalidPrelude)
+	c.finish(parser)
 	c.block(node.Children, around)
 }
 
@@ -321,7 +321,7 @@ func (p *scssParser) supportsDeclaration() {
 	start := p.save()
 	nameStart := p.next(p.pos)
 
-	if p.expression(stopNever, false) && p.kind(p.pos) == ColonToken {
+	if p.expression(stopNever) && p.kind(p.pos) == ColonToken {
 		p.pos++
 		p.supportsValue(nameStart)
 
@@ -370,7 +370,7 @@ func (p *scssParser) supportsValue(nameStart int) {
 		return
 	}
 
-	p.expression(stopNever, false)
+	p.expression(stopNever)
 }
 
 func (p *scssParser) supportsOperation() bool {
@@ -419,7 +419,7 @@ func (p *scssParser) importSupports() {
 	case p.startsInterpolatedIdentifier(p.pos) && p.importSupportsFunction():
 	default:
 		nameStart := p.next(p.pos)
-		if p.expression(stopNever, false) && p.expect(ColonToken) {
+		if p.expression(stopNever) && p.expect(ColonToken) {
 			p.supportsValue(nameStart)
 		}
 	}

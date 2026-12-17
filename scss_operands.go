@@ -247,7 +247,7 @@ func (p *scssParser) identifierLike() bool {
 	}
 
 	if found.pieces > 1 || found.plain == "" {
-		return p.afterIdentifier(found, "")
+		return p.afterIdentifier(found)
 	}
 
 	return p.plainIdentifier(found, start)
@@ -260,17 +260,17 @@ func (p *scssParser) plainIdentifier(found identifier, start int) bool {
 
 	switch {
 	case lower == "if" && paren:
-		return p.ifFunction(plain == "if")
+		return p.ifFunction(ifCall{paren: p.tokens[p.pos].Start, legacy: plain == "if"})
 	case plain == notWord:
 		return p.single()
 	case isNullHack(found.plain, plain), !paren && isLiteral(plain, lower):
 		return true
-	case isSpecialFunction(lower, paren):
+	case p.startsSpecialFunction(lower):
 		return p.rawArguments(rawOptions{})
 	case unvendor(lower) == "progid" && p.adjacentKind(p.pos, ColonToken):
 		return p.progid(start)
 	default:
-		return p.afterIdentifier(found, lower)
+		return p.afterIdentifier(found)
 	}
 }
 
@@ -282,8 +282,8 @@ func isLiteral(plain, lower string) bool {
 	return plain == "true" || plain == "false" || plain == "null" || isColorName(lower)
 }
 
-func isSpecialFunction(lower string, paren bool) bool {
-	if !paren {
+func (p *scssParser) startsSpecialFunction(lower string) bool {
+	if !p.adjacentKind(p.pos, OpenParenToken) {
 		return false
 	}
 
@@ -302,7 +302,7 @@ func isSpecialFunction(lower string, paren bool) bool {
 	}
 }
 
-func (p *scssParser) afterIdentifier(found identifier, lower string) bool {
+func (p *scssParser) afterIdentifier(found identifier) bool {
 	index := p.pos
 
 	switch {
@@ -321,7 +321,7 @@ func (p *scssParser) afterIdentifier(found identifier, lower string) bool {
 	case p.adjacent(index) && p.kind(index) == NumberToken && p.text(index)[0] == '.':
 		return p.fail(ErrInvalidExpression, index)
 	case p.adjacentKind(index, OpenParenToken):
-		return p.arguments(lower == varWord, false)
+		return p.arguments(stopFunctionArgument)
 	default:
 		return true
 	}
@@ -346,7 +346,7 @@ func (p *scssParser) namespaced() bool {
 
 		p.pos++
 
-		return p.arguments(false, false)
+		return p.arguments(stopFunctionArgument)
 	default:
 		return p.fail(ErrInvalidExpression, index)
 	}
@@ -396,7 +396,10 @@ func (p *scssParser) rawValue(options rawOptions) bool {
 			depth++
 		case CloseParenToken, CloseSquareToken, CloseCurlyToken:
 			depth--
-		default:
+		case WhitespaceToken, CommentToken, IdentToken, FunctionToken, AtKeywordToken, HashToken,
+			StringToken, BadStringToken, URLToken, BadURLToken, DelimToken, NumberToken,
+			PercentageToken, DimensionToken, CDOToken, CDCToken, ColonToken, SemicolonToken,
+			CommaToken, LineCommentToken, InterpolationToken, VariableToken, endOfTokens:
 		}
 
 		found = found || p.kind(index) != LineCommentToken
@@ -413,7 +416,12 @@ func (p *scssParser) endsRaw(index int, options rawOptions) bool {
 		return !options.semicolons
 	case ColonToken:
 		return options.noColons
-	default:
-		return false
+	case WhitespaceToken, CommentToken, IdentToken, FunctionToken, AtKeywordToken, HashToken,
+		StringToken, BadStringToken, URLToken, BadURLToken, DelimToken, NumberToken,
+		PercentageToken, DimensionToken, CDOToken, CDCToken, CommaToken, OpenSquareToken,
+		OpenParenToken, OpenCurlyToken, LineCommentToken, InterpolationToken, VariableToken,
+		endOfTokens:
 	}
+
+	return false
 }

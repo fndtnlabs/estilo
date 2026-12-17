@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fndtn-sh/estilo"
+	"github.com/fndtnlabs/estilo"
 )
 
 type corpusCase struct {
@@ -97,7 +97,13 @@ func checkValue(t *testing.T, kind estilo.TokenKind, token corpusToken) {
 		name = strings.TrimSuffix(token.Raw, "(")
 	case estilo.AtKeywordToken, estilo.HashToken:
 		name = token.Raw[1:]
-	default:
+	case estilo.WhitespaceToken, estilo.CommentToken, estilo.StringToken, estilo.BadStringToken,
+		estilo.URLToken, estilo.BadURLToken, estilo.DelimToken, estilo.NumberToken,
+		estilo.PercentageToken, estilo.DimensionToken, estilo.CDOToken, estilo.CDCToken,
+		estilo.ColonToken, estilo.SemicolonToken, estilo.CommaToken, estilo.OpenSquareToken,
+		estilo.CloseSquareToken, estilo.OpenParenToken, estilo.CloseParenToken,
+		estilo.OpenCurlyToken, estilo.CloseCurlyToken, estilo.LineCommentToken,
+		estilo.InterpolationToken, estilo.VariableToken:
 		return
 	}
 

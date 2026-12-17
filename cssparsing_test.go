@@ -11,7 +11,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/fndtn-sh/estilo"
+	"github.com/fndtnlabs/estilo"
 )
 
 const (
@@ -20,8 +20,9 @@ const (
 	errorItem         = "error"
 	invalidItem       = "invalid"
 	emptyItem         = "empty"
-	divergencesHeader = `# Cases of testdata/css-parsing-tests where estilo's tree, projected into the fixture's JSON
-# shape by cssparsing_test.go, differs from the expected result, one per line:
+	divergencesHeader = "# Cases of testdata/css-parsing-tests where estilo's tree, " +
+		"projected into the fixture's JSON\n" +
+		`# shape by cssparsing_test.go, differs from the expected result, one per line:
 # <file> <index> <input as JSON> <projection as JSON>: <reason>. The projection compares string,
 # url, number, percentage and dimension tokens by kind alone and hashes by name alone, since
 # estilo does not decode their values. A changed projection fails the test. The fixtures
@@ -297,18 +298,31 @@ type projector struct {
 
 func newProjector(input string, dialect *estilo.Dialect) projector {
 	project := projector{sheet: estilo.Parse(input, dialect), unfinished: map[int]string{}}
-	names := map[estilo.ErrorCode]string{
-		estilo.ErrUnclosedString: "eof-in-string",
-		estilo.ErrUnclosedURL:    "eof-in-url",
-	}
 
 	for _, found := range project.sheet.Errors {
-		if name, ok := names[found.Code]; ok {
+		if name := unfinishedName(found.Code); name != "" {
 			project.unfinished[found.Start] = name
 		}
 	}
 
 	return project
+}
+
+func unfinishedName(code estilo.ErrorCode) string {
+	switch code {
+	case estilo.ErrUnclosedString:
+		return "eof-in-string"
+	case estilo.ErrUnclosedURL:
+		return "eof-in-url"
+	case estilo.ErrBadString, estilo.ErrBadURL, estilo.ErrInvalidEscape, estilo.ErrUnclosedComment,
+		estilo.ErrUnclosedEscape, estilo.ErrInvalidDeclaration, estilo.ErrInvalidRule,
+		estilo.ErrNestingTooDeep, estilo.ErrUnclosedBlock, estilo.ErrUnmatchedBracket,
+		estilo.ErrMisplacedAtRule, estilo.ErrMisplacedDeclaration, estilo.ErrMisplacedRule,
+		estilo.ErrMissingBlock, estilo.ErrUnexpectedBlock, estilo.ErrUnclosedInterpolation,
+		estilo.ErrInvalidExpression, estilo.ErrInvalidPrelude, estilo.ErrInvalidFlag:
+	}
+
+	return ""
 }
 
 func projectStylesheet(input string) any {
@@ -447,9 +461,6 @@ func (project projector) items() []any {
 }
 
 func (project projector) node(node *estilo.Node) any {
-	source := project.sheet.Source
-	tokens := project.sheet.Tokens
-
 	switch node.Kind {
 	case estilo.DeclarationNode:
 		value := []any{}
@@ -459,34 +470,40 @@ func (project projector) node(node *estilo.Node) any {
 			value = project.values(from, from+len(node.Prelude))
 		}
 
-		name := estilo.Unescape(source[node.Name.Start:node.Name.End])
+		name := estilo.Unescape(project.sheet.Source[node.Name.Start:node.Name.End])
 
 		return []any{"declaration", name, value, len(node.Flags) > 0}
 	case estilo.AtRuleNode:
-		name := estilo.Unescape(source[node.Name.Start+1 : node.Name.End])
-		from := project.tokenStartingAt(node.Name.Start) + 1
+		return project.atRule(node)
+	case estilo.RuleNode, estilo.CommentNode:
+	}
 
-		if node.Block == nil {
-			to := project.tokenEndingAt(node.End) + 1
-			if tokens[to-1].Kind == estilo.SemicolonToken && (len(node.Prelude) == 0 ||
-				node.Prelude[len(node.Prelude)-1].End < node.End) {
-				to--
-			} else {
-				to = project.nextSignificant(to, len(tokens))
-			}
+	from := project.tokenStartingAt(node.Start)
+	opener := project.tokenEndingAt(node.Block.Start)
 
-			return []any{"at-rule", name, project.values(from, to), nil}
+	return []any{"qualified rule", project.values(from, opener), project.block(node, opener)}
+}
+
+func (project projector) atRule(node *estilo.Node) any {
+	tokens := project.sheet.Tokens
+	name := estilo.Unescape(project.sheet.Source[node.Name.Start+1 : node.Name.End])
+	from := project.tokenStartingAt(node.Name.Start) + 1
+
+	if node.Block == nil {
+		end := project.tokenEndingAt(node.End) + 1
+		if tokens[end-1].Kind == estilo.SemicolonToken && (len(node.Prelude) == 0 ||
+			node.Prelude[len(node.Prelude)-1].End < node.End) {
+			end--
+		} else {
+			end = project.nextSignificant(end, len(tokens))
 		}
 
-		opener := project.tokenEndingAt(node.Block.Start)
-
-		return []any{"at-rule", name, project.values(from, opener), project.block(node, opener)}
-	default:
-		from := project.tokenStartingAt(node.Start)
-		opener := project.tokenEndingAt(node.Block.Start)
-
-		return []any{"qualified rule", project.values(from, opener), project.block(node, opener)}
+		return []any{"at-rule", name, project.values(from, end), nil}
 	}
+
+	opener := project.tokenEndingAt(node.Block.Start)
+
+	return []any{"at-rule", name, project.values(from, opener), project.block(node, opener)}
 }
 
 func (project projector) block(node *estilo.Node, opener int) []any {
@@ -516,8 +533,8 @@ func (project projector) tokenEndingAt(offset int) int {
 	return index
 }
 
-func (project projector) nextSignificant(index, to int) int {
-	for index < to && isTrivia(project.sheet.Tokens[index].Kind) {
+func (project projector) nextSignificant(index, end int) int {
+	for index < end && isTrivia(project.sheet.Tokens[index].Kind) {
 		index++
 	}
 
@@ -528,24 +545,24 @@ func isTrivia(kind estilo.TokenKind) bool {
 	return kind == estilo.WhitespaceToken || kind == estilo.CommentToken
 }
 
-func (project projector) values(from, to int) []any {
+func (project projector) values(start, end int) []any {
 	values := []any{}
 
-	for index := from; index < to; {
+	for index := start; index < end; {
 		if project.sheet.Tokens[index].Kind == estilo.CommentToken {
 			index++
 
 			continue
 		}
 
-		start := project.sheet.Tokens[index].Start
+		offset := project.sheet.Tokens[index].Start
 
 		var value any
 
-		value, index = project.component(index, to)
+		value, index = project.component(index, end)
 		values = append(values, value)
 
-		if name, ok := project.unfinished[start]; ok {
+		if name, ok := project.unfinished[offset]; ok {
 			values = append(values, []any{errorItem, name})
 		}
 	}
@@ -553,26 +570,19 @@ func (project projector) values(from, to int) []any {
 	return values
 }
 
-func (project projector) component(index, to int) (any, int) {
+func (project projector) component(index, limit int) (any, int) {
 	token := project.sheet.Tokens[index]
 	text := project.sheet.Source[token.Start:token.End]
 
-	closers := map[estilo.TokenKind]estilo.TokenKind{
-		estilo.OpenCurlyToken:  estilo.CloseCurlyToken,
-		estilo.OpenSquareToken: estilo.CloseSquareToken,
-		estilo.OpenParenToken:  estilo.CloseParenToken,
-		estilo.FunctionToken:   estilo.CloseParenToken,
-	}
-
-	closer, opens := closers[token.Kind]
+	closer, opens := closerOf(token.Kind)
 	if !opens {
 		return tokenValue(token.Kind, text), index + 1
 	}
 
 	end := index + 1
-	for depth := []estilo.TokenKind{closer}; end < to; end++ {
+	for depth := []estilo.TokenKind{closer}; end < limit; end++ {
 		kind := project.sheet.Tokens[end].Kind
-		if inner, ok := closers[kind]; ok {
+		if inner, ok := closerOf(kind); ok {
 			depth = append(depth, inner)
 		} else if kind == depth[len(depth)-1] {
 			depth = depth[:len(depth)-1]
@@ -582,14 +592,51 @@ func (project projector) component(index, to int) (any, int) {
 		}
 	}
 
-	head := map[estilo.TokenKind][]any{
-		estilo.OpenCurlyToken:  {"{}"},
-		estilo.OpenSquareToken: {"[]"},
-		estilo.OpenParenToken:  {"()"},
-		estilo.FunctionToken:   {"function", estilo.Unescape(strings.TrimSuffix(text, "("))},
-	}[token.Kind]
+	head := blockHead(token.Kind, text)
 
-	return append(slices.Clone(head), project.values(index+1, min(end, to))...), min(end+1, to)
+	return append(head, project.values(index+1, min(end, limit))...), min(end+1, limit)
+}
+
+func closerOf(opener estilo.TokenKind) (estilo.TokenKind, bool) {
+	switch opener {
+	case estilo.OpenCurlyToken:
+		return estilo.CloseCurlyToken, true
+	case estilo.OpenSquareToken:
+		return estilo.CloseSquareToken, true
+	case estilo.OpenParenToken, estilo.FunctionToken:
+		return estilo.CloseParenToken, true
+	case estilo.WhitespaceToken, estilo.CommentToken, estilo.IdentToken, estilo.AtKeywordToken,
+		estilo.HashToken, estilo.StringToken, estilo.BadStringToken, estilo.URLToken,
+		estilo.BadURLToken, estilo.DelimToken, estilo.NumberToken, estilo.PercentageToken,
+		estilo.DimensionToken, estilo.CDOToken, estilo.CDCToken, estilo.ColonToken,
+		estilo.SemicolonToken, estilo.CommaToken, estilo.CloseSquareToken, estilo.CloseParenToken,
+		estilo.CloseCurlyToken, estilo.LineCommentToken, estilo.InterpolationToken,
+		estilo.VariableToken:
+	}
+
+	return opener, false
+}
+
+func blockHead(opener estilo.TokenKind, text string) []any {
+	switch opener {
+	case estilo.OpenCurlyToken:
+		return []any{"{}"}
+	case estilo.OpenSquareToken:
+		return []any{"[]"}
+	case estilo.OpenParenToken:
+		return []any{"()"}
+	case estilo.FunctionToken:
+		return []any{"function", estilo.Unescape(strings.TrimSuffix(text, "("))}
+	case estilo.WhitespaceToken, estilo.CommentToken, estilo.IdentToken, estilo.AtKeywordToken,
+		estilo.HashToken, estilo.StringToken, estilo.BadStringToken, estilo.URLToken,
+		estilo.BadURLToken, estilo.DelimToken, estilo.NumberToken, estilo.PercentageToken,
+		estilo.DimensionToken, estilo.CDOToken, estilo.CDCToken, estilo.ColonToken,
+		estilo.SemicolonToken, estilo.CommaToken, estilo.CloseSquareToken, estilo.CloseParenToken,
+		estilo.CloseCurlyToken, estilo.LineCommentToken, estilo.InterpolationToken,
+		estilo.VariableToken:
+	}
+
+	return nil
 }
 
 func tokenValue(kind estilo.TokenKind, text string) any {
@@ -608,9 +655,13 @@ func tokenValue(kind estilo.TokenKind, text string) any {
 		return []any{errorItem, kind.String()}
 	case estilo.WhitespaceToken:
 		return " "
-	default:
-		return punctuationValue(text)
+	case estilo.CommentToken, estilo.FunctionToken, estilo.DelimToken, estilo.CDOToken,
+		estilo.CDCToken, estilo.ColonToken, estilo.SemicolonToken, estilo.CommaToken,
+		estilo.OpenSquareToken, estilo.OpenParenToken, estilo.OpenCurlyToken,
+		estilo.LineCommentToken, estilo.InterpolationToken, estilo.VariableToken:
 	}
+
+	return punctuationValue(text)
 }
 
 func coarseLeaves(value any) any {

@@ -8,53 +8,62 @@ import (
 const minPlainImportLength = 5
 
 func (c *scssChecker) useRule(node *Node, _ scssContext) {
-	p := c.preludeParser(node)
+	parser := c.preludeParser(node)
+	parser.usePrelude()
+	c.finish(parser)
+}
 
-	if location, ok := p.location(); ok {
-		switch {
-		case p.scanKeyword("as"):
-			p.skip()
-
-			if p.kind(p.pos) != IdentToken && !p.isDelim(p.pos, "*") {
-				p.fail(ErrInvalidPrelude, p.pos)
-			}
-
-			p.pos++
-		case !isIdentifier(defaultNamespace(location)):
-			p.fail(ErrInvalidPrelude, p.pos-1)
-		default:
-		}
-
-		p.configuration(false)
-		p.expectEnd(ErrInvalidPrelude)
+func (p *scssParser) usePrelude() {
+	location, ok := p.location()
+	if !ok {
+		return
 	}
 
-	c.finish(p)
+	switch {
+	case p.scanKeyword("as"):
+		p.skip()
+
+		if p.kind(p.pos) != IdentToken && !p.isDelim(p.pos, "*") {
+			p.fail(ErrInvalidPrelude, p.pos)
+		}
+
+		p.pos++
+	case !isIdentifier(defaultNamespace(location)):
+		p.fail(ErrInvalidPrelude, p.pos-1)
+	default:
+	}
+
+	p.configuration(p.configured)
+	p.expectEnd(ErrInvalidPrelude)
 }
 
 func (c *scssChecker) forwardRule(node *Node, _ scssContext) {
-	p := c.preludeParser(node)
+	parser := c.preludeParser(node)
+	parser.forwardPrelude()
+	c.finish(parser)
+}
 
-	if _, ok := p.location(); ok {
-		if p.scanKeyword("as") {
-			p.skip()
-
-			if p.kind(p.pos) != IdentToken || !p.adjacentDelim(p.pos+1, "*") {
-				p.fail(ErrInvalidPrelude, p.pos)
-			}
-
-			p.pos += prefixTokens
-		}
-
-		if p.scanKeyword("show") || p.scanKeyword("hide") {
-			p.members()
-		}
-
-		p.configuration(true)
-		p.expectEnd(ErrInvalidPrelude)
+func (p *scssParser) forwardPrelude() {
+	if _, ok := p.location(); !ok {
+		return
 	}
 
-	c.finish(p)
+	if p.scanKeyword("as") {
+		p.skip()
+
+		if p.kind(p.pos) != IdentToken || !p.adjacentDelim(p.pos+1, "*") {
+			p.fail(ErrInvalidPrelude, p.pos)
+		}
+
+		p.pos += prefixTokens
+	}
+
+	if p.scanKeyword("show") || p.scanKeyword("hide") {
+		p.members()
+	}
+
+	p.configuration(p.guardedConfigured)
+	p.expectEnd(ErrInvalidPrelude)
 }
 
 func (p *scssParser) location() (string, bool) {
@@ -153,7 +162,7 @@ func (p *scssParser) members() bool {
 	return !p.failed
 }
 
-func (p *scssParser) configuration(guarded bool) {
+func (p *scssParser) configuration(configured func(names *nameSet) bool) {
 	if !p.scanKeyword("with") {
 		return
 	}
@@ -172,25 +181,27 @@ func (p *scssParser) configuration(guarded bool) {
 
 	more := true
 	for more && !p.failed {
-		more = p.configured(&seen, guarded)
+		more = configured(&seen)
 	}
 
 	seen.release()
 	p.expect(CloseParenToken)
 }
 
-func (p *scssParser) configured(names *nameSet, guarded bool) bool {
+func (p *scssParser) configured(names *nameSet) bool {
 	start := p.next(p.pos)
-	if !p.variableName() {
+
+	return p.variableName() && p.expect(ColonToken) && p.expression(stopComma) &&
+		p.addConfigured(names, start)
+}
+
+func (p *scssParser) guardedConfigured(names *nameSet) bool {
+	start := p.next(p.pos)
+	if !p.variableName() || !p.expect(ColonToken) || !p.expression(stopComma) {
 		return false
 	}
 
-	name := normalized(p.text(start)[len("$"):])
-	if !p.expect(ColonToken) || !p.expression(stopComma, false) {
-		return false
-	}
-
-	if guarded && p.isDelim(p.pos, "!") {
+	if p.isDelim(p.pos, "!") {
 		if p.flagName(p.pos) != defaultFlag {
 			return p.failFlag(p.pos)
 		}
@@ -198,34 +209,34 @@ func (p *scssParser) configured(names *nameSet, guarded bool) bool {
 		p.pos += flagTokens
 	}
 
-	if !names.add(name) {
+	return p.addConfigured(names, start)
+}
+
+func (p *scssParser) addConfigured(names *nameSet, start int) bool {
+	if !names.add(normalized(p.text(start)[len("$"):])) {
 		return p.fail(ErrInvalidPrelude, start)
 	}
 
-	if !p.scanComma() {
-		return false
-	}
-
-	return p.lookingAtExpression()
+	return p.scanComma() && p.lookingAtExpression()
 }
 
 func (c *scssChecker) importRule(node *Node, around scssContext) {
-	p := c.preludeParser(node)
+	parser := c.preludeParser(node)
 
-	for !p.failed {
-		dynamic := p.importArgument()
+	for !parser.failed {
+		dynamic := parser.importArgument()
 		if dynamic && (around.control || around.mixin) {
-			p.fail(ErrMisplacedAtRule, 0)
-			p.err.Span = node.Span
+			parser.fail(ErrMisplacedAtRule, 0)
+			parser.err.Span = node.Span
 		}
 
-		if !p.scanComma() {
+		if !parser.scanComma() {
 			break
 		}
 	}
 
-	p.expectEnd(ErrInvalidPrelude)
-	c.finish(p)
+	parser.expectEnd(ErrInvalidPrelude)
+	c.finish(parser)
 }
 
 func (p *scssParser) importArgument() bool {
@@ -239,7 +250,7 @@ func (p *scssParser) importArgument() bool {
 		p.embedded(index)
 	case p.keyword(index, urlWord) && p.adjacentKind(index+1, OpenParenToken):
 		p.pos++
-		p.arguments(false, false)
+		p.arguments(stopFunctionArgument)
 	case p.kind(index) == StringToken:
 		p.pos++
 		p.skip()
@@ -345,7 +356,12 @@ func (p *scssParser) startsInterpolatedIdentifier(index int) bool {
 	case DelimToken:
 		return p.isDelim(index, "-") && p.adjacentKind(index+1, InterpolationToken) ||
 			p.isNonASCIIDelim(index)
-	default:
-		return false
+	case WhitespaceToken, CommentToken, FunctionToken, AtKeywordToken, HashToken, StringToken,
+		BadStringToken, URLToken, BadURLToken, NumberToken, PercentageToken, DimensionToken,
+		CDOToken, CDCToken, ColonToken, SemicolonToken, CommaToken, OpenSquareToken,
+		CloseSquareToken, OpenParenToken, CloseParenToken, OpenCurlyToken, CloseCurlyToken,
+		LineCommentToken, VariableToken, endOfTokens:
 	}
+
+	return false
 }

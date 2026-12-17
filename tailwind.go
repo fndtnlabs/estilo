@@ -76,7 +76,7 @@ func (c *tailwindChecker) node(node *Node, around tailwindContext) {
 		)
 	case AtRuleNode:
 		c.atRule(node, around)
-	default:
+	case DeclarationNode, CommentNode:
 	}
 }
 
@@ -163,7 +163,7 @@ func (c *tailwindChecker) theme(node *Node) {
 			if c.name(child) != keyframesName {
 				c.report(child, ErrMisplacedAtRule)
 			}
-		default:
+		case CommentNode:
 		}
 	}
 }
@@ -312,16 +312,20 @@ func collapseWhitespace(params *strings.Builder, text, after string) {
 			continue
 		}
 
-		if char != '\n' {
-			params.WriteByte(char)
+		if char == '\n' {
+			writeLineBreak(params)
 
 			continue
 		}
 
-		written := params.String()
-		if written != "" && !isCollapsible(written[len(written)-1]) {
-			params.WriteByte(' ')
-		}
+		params.WriteByte(char)
+	}
+}
+
+func writeLineBreak(params *strings.Builder) {
+	written := params.String()
+	if written != "" && !isCollapsible(written[len(written)-1]) {
+		params.WriteByte(' ')
 	}
 }
 

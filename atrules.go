@@ -49,16 +49,20 @@ func checkAtRules(sheet *Sheet, dialect *Dialect) {
 			check.report(node, ErrMisplacedAtRule)
 		}
 
-		if order == orderInterleaved {
-			if bar != noBar {
-				bar = min(bar, orderOrdinary)
-			}
-
-			continue
-		}
-
-		bar = min(bar, order)
+		bar = barAfter(bar, order)
 	}
+}
+
+func barAfter(bar, order ordering) ordering {
+	if order != orderInterleaved {
+		return min(bar, order)
+	}
+
+	if bar == noBar {
+		return bar
+	}
+
+	return min(bar, orderOrdinary)
 }
 
 func (c *atRuleCheck) nodes(nodes []Node, around scope) {
@@ -83,11 +87,10 @@ func (c *atRuleCheck) node(node *Node, around scope) ordering {
 		if !around.declarations && !c.isVariable(node) {
 			c.report(node, ErrMisplacedDeclaration)
 		}
-
-		return unordered
-	default:
-		return unordered
+	case CommentNode:
 	}
+
+	return unordered
 }
 
 func (c *atRuleCheck) atRule(node *Node, around scope) ordering {
@@ -147,9 +150,10 @@ func (c *atRuleCheck) misplaced(node *Node, rule *atRule, around scope) bool {
 		return !around.topLevel
 	case placedFirst:
 		return node.Start != c.sheet.Tokens[0].Start
-	default:
-		return false
+	case placedAnywhere:
 	}
+
+	return false
 }
 
 func (s scope) admits(rule *atRule) bool {
@@ -174,7 +178,7 @@ func (s scope) atRuleBlock(name string, rule *atRule) scope {
 		inner.declarations = true
 	case contentsRules:
 		inner.rules = true
-	default:
+	case contentsMixed:
 		inner.declarations, inner.rules, inner.atRules = true, true, true
 	}
 
@@ -191,7 +195,7 @@ func (s scope) ruleBlock() scope {
 		inner.declarations = true
 	case contentsRules:
 		inner.rules = true
-	default:
+	case contentsMixed, contentsInherited:
 		inner.declarations, inner.rules, inner.atRules = true, true, true
 	}
 

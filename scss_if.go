@@ -17,15 +17,14 @@ const (
 	orOperator
 )
 
-func (p *scssParser) ifFunction(legacy bool) bool {
-	key := ifCall{paren: p.tokens[p.pos].Start, legacy: legacy}
-	if parsed, ok := p.check.ifCalls[key]; ok && !p.failed {
+func (p *scssParser) ifFunction(call ifCall) bool {
+	if parsed, ok := p.check.ifCalls[call]; ok && !p.failed {
 		p.restore(parsed)
 
 		return !p.failed
 	}
 
-	p.ifCall(legacy)
+	p.ifCall(call)
 
 	if p.check.legacyIfs == 0 {
 		return !p.failed
@@ -35,13 +34,13 @@ func (p *scssParser) ifFunction(legacy bool) bool {
 		p.check.ifCalls = map[ifCall]parserState{}
 	}
 
-	p.check.ifCalls[key] = p.save()
+	p.check.ifCalls[call] = p.save()
 
 	return !p.failed
 }
 
-func (p *scssParser) ifCall(legacy bool) {
-	if !legacy {
+func (p *scssParser) ifCall(call ifCall) {
+	if !call.legacy {
 		p.cssIf()
 
 		return
@@ -49,7 +48,7 @@ func (p *scssParser) ifCall(legacy bool) {
 
 	saved := p.save()
 	p.check.legacyIfs++
-	parsed := p.arguments(false, false)
+	parsed := p.arguments(stopFunctionArgument)
 	p.check.legacyIfs--
 
 	if parsed || p.atEnd {
@@ -69,7 +68,7 @@ func (p *scssParser) cssIf() {
 			p.ifCondition()
 		}
 
-		if !p.expect(ColonToken) || !p.expression(stopNever, false) {
+		if !p.expect(ColonToken) || !p.expression(stopNever) {
 			return
 		}
 
@@ -96,15 +95,11 @@ func (p *scssParser) ifCondition() condition {
 	p.skip()
 
 	if p.keyword(p.pos, notWord) {
-		if !p.spacedOperator() {
-			return condition{}
-		}
-
-		return condition{sass: p.ifGroup().sass}
+		return p.negatedCondition()
 	}
 
 	last := p.ifGroup()
-	sass, operator := last.sass, noOperator
+	joined, operator := condition{sass: last.sass}, noOperator
 
 	for !p.failed {
 		p.skip()
@@ -115,10 +110,10 @@ func (p *scssParser) ifCondition() condition {
 		}
 
 		last = next
-		sass = sass || next.sass
+		joined.sass = joined.sass || next.sass
 	}
 
-	if raw, found := p.rawTransition(sass, operator, last); found {
+	if raw, found := p.rawTransition(joined, operator, last); found {
 		return raw
 	}
 
@@ -126,11 +121,19 @@ func (p *scssParser) ifCondition() condition {
 		return last
 	}
 
-	return condition{sass: sass}
+	return joined
+}
+
+func (p *scssParser) negatedCondition() condition {
+	if !p.spacedOperator() {
+		return condition{}
+	}
+
+	return condition{sass: p.ifGroup().sass}
 }
 
 func (p *scssParser) rawTransition(
-	sass bool,
+	joined condition,
 	operator booleanOperator,
 	last condition,
 ) (condition, bool) {
@@ -140,15 +143,27 @@ func (p *scssParser) rawTransition(
 
 	if p.continuesRaw(last) {
 		next := p.ifGroup()
+		if joined.sass || next.sass {
+			p.fail(ErrInvalidExpression, p.pos)
 
-		return p.rawCondition(sass || next.sass, operator, next), true
+			return condition{}, true
+		}
+
+		return p.rawCondition(operator, next), true
 	}
 
-	if substitution, found := p.arbitrarySubstitution(); found {
-		return p.rawCondition(sass, operator, substitution), true
+	substitution, found := p.arbitrarySubstitution()
+	if !found {
+		return condition{}, false
 	}
 
-	return condition{}, false
+	if joined.sass {
+		p.fail(ErrInvalidExpression, p.pos)
+
+		return condition{}, true
+	}
+
+	return p.rawCondition(operator, substitution), true
 }
 
 func (p *scssParser) ifOperator(operator *booleanOperator) (condition, bool) {
@@ -187,39 +202,39 @@ func (p *scssParser) continuesRaw(last condition) bool {
 		kind != ColonToken
 }
 
-func (p *scssParser) rawCondition(sass bool, operator booleanOperator, last condition) condition {
-	if sass {
-		p.fail(ErrInvalidExpression, p.pos)
-
-		return condition{}
-	}
-
+func (p *scssParser) rawCondition(operator booleanOperator, last condition) condition {
 	for !p.failed {
 		p.skip()
 
-		next, ok := p.ifOperator(&operator)
-		joined := ok && operator == andOperator
-
-		if !ok && !p.failed {
-			next, ok = p.rawContinuation(last)
-		}
-
-		if !ok || p.failed {
+		if !p.rawOperand(&operator, &last) {
 			break
-		}
-
-		if next.sass {
-			p.fail(ErrInvalidExpression, p.pos)
-
-			break
-		}
-
-		if !joined {
-			last = next
 		}
 	}
 
 	return condition{substitution: true}
+}
+
+func (p *scssParser) rawOperand(operator *booleanOperator, last *condition) bool {
+	next, found := p.ifOperator(operator)
+	conjunction := found && *operator == andOperator
+
+	if !found && !p.failed {
+		next, found = p.rawContinuation(*last)
+	}
+
+	if !found || p.failed {
+		return false
+	}
+
+	if next.sass {
+		return p.fail(ErrInvalidExpression, p.pos)
+	}
+
+	if !conjunction {
+		*last = next
+	}
+
+	return true
 }
 
 func (p *scssParser) rawContinuation(last condition) (condition, bool) {
@@ -272,7 +287,7 @@ func (p *scssParser) ifGroup() condition {
 		}
 
 		p.pos++
-		p.expression(stopNever, false)
+		p.expression(stopNever)
 		p.expect(CloseParenToken)
 
 		return condition{sass: true}

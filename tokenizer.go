@@ -39,14 +39,16 @@ func tokenize(source string, within Span, dialect *Dialect) ([]Token, []Error) {
 		start += len(string(byteOrderMark))
 	}
 
-	t := newTokenizer(dialect)
-	t.source = source[:within.End]
-	t.tokens = make([]Token, 0, (within.End-start)/bytesPerToken)
-	t.pos = start
-	t.consumeAll(dialect.atRules)
-	slices.SortStableFunc(t.errors, func(left, right Error) int { return left.Start - right.Start })
+	scanner := newTokenizer(dialect)
+	scanner.source = source[:within.End]
+	scanner.tokens = make([]Token, 0, (within.End-start)/bytesPerToken)
+	scanner.pos = start
+	scanner.consumeAll(dialect.atRules)
+	slices.SortStableFunc(scanner.errors, func(left, right Error) int {
+		return left.Start - right.Start
+	})
 
-	return t.tokens, t.errors
+	return scanner.tokens, scanner.errors
 }
 
 func newTokenizer(dialect *Dialect) tokenizer {

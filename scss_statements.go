@@ -52,7 +52,7 @@ func (c *scssChecker) statements(nodes []Node, around scssContext) {
 			c.rule(node, around)
 		case DeclarationNode:
 			c.declaration(node, around)
-		default:
+		case CommentNode:
 			if !unterminated {
 				c.comment(node)
 			}
@@ -71,9 +71,9 @@ func (c *scssChecker) comment(node *Node) {
 	}
 
 	index := c.index(node.Start)
-	p := c.parser(tokenRange{from: index, to: index + 1}, node.Span)
-	p.embedded(0)
-	c.finish(p)
+	parser := c.parser(tokenRange{from: index, to: index + 1}, node.Span)
+	parser.embedded(0)
+	c.finish(parser)
 }
 
 func (c *scssChecker) rule(node *Node, around scssContext) {
@@ -87,18 +87,24 @@ func (c *scssChecker) rule(node *Node, around scssContext) {
 		from: c.index(node.Start),
 		to:   c.index(node.Block.Start - len("{")),
 	}
-	p := c.parser(selector, node.Span)
-	p.raw(true)
-	c.finish(p)
+	parser := c.parser(selector, node.Span)
+	parser.rawSelector()
+	c.finish(parser)
 
 	inner := around
 	inner.styleRule, inner.properties, inner.noDeclarations = true, false, false
 	c.block(node.Children, inner)
 }
 
-func (p *scssParser) raw(selector bool) {
+func (p *scssParser) raw() {
 	for p.pos < len(p.tokens) && !p.failed {
-		if selector && (p.isDelim(p.pos, "!") || p.kind(p.pos) == SemicolonToken) {
+		p.rawToken()
+	}
+}
+
+func (p *scssParser) rawSelector() {
+	for p.pos < len(p.tokens) && !p.failed {
+		if p.isDelim(p.pos, "!") || p.kind(p.pos) == SemicolonToken {
 			p.fail(ErrInvalidRule, p.pos)
 
 			return
@@ -118,7 +124,11 @@ func (p *scssParser) rawToken() TokenKind {
 	case StringToken, URLToken:
 		p.pos++
 		p.embedded(index)
-	default:
+	case WhitespaceToken, CommentToken, IdentToken, FunctionToken, AtKeywordToken, HashToken,
+		BadStringToken, BadURLToken, DelimToken, NumberToken, PercentageToken, DimensionToken,
+		CDOToken, CDCToken, ColonToken, SemicolonToken, CommaToken, OpenSquareToken,
+		CloseSquareToken, OpenParenToken, CloseParenToken, OpenCurlyToken, CloseCurlyToken,
+		LineCommentToken, VariableToken, endOfTokens:
 		p.pos++
 	}
 
@@ -142,21 +152,26 @@ func (c *scssChecker) declaration(node *Node, around scssContext) {
 
 func (c *scssChecker) variable(node *Node, name string) {
 	_, variable, namespaced := strings.Cut(name, ".$")
-	p := c.parser(c.value(node), node.Span)
+	parser := c.parser(c.value(node), node.Span)
 
 	if namespaced && isPrivate(variable) {
-		p.fail(ErrInvalidExpression, 0)
-		p.err.Span = node.Name
+		parser.fail(ErrInvalidExpression, 0)
+		parser.err.Span = node.Name
 	}
 
-	if p.expression(stopNever, false) {
-		p.flags(namespaced)
+	allowed := []string{defaultFlag, "global"}
+	if namespaced {
+		allowed = []string{defaultFlag}
 	}
 
-	c.finish(p)
+	if parser.expression(stopNever) {
+		parser.flags(allowed)
+	}
+
+	c.finish(parser)
 }
 
-func (p *scssParser) flags(namespaced bool) {
+func (p *scssParser) flags(allowed []string) {
 	for !p.failed {
 		p.skip()
 
@@ -173,13 +188,7 @@ func (p *scssParser) flags(namespaced bool) {
 			return
 		}
 
-		switch name {
-		case defaultFlag:
-		case "global":
-			if namespaced {
-				p.failFlag(bang)
-			}
-		default:
+		if !slices.Contains(allowed, name) {
 			p.failFlag(bang)
 		}
 
@@ -199,27 +208,27 @@ func (c *scssChecker) property(node *Node, around scssContext) {
 	name := c.name(node)
 	value := c.value(node)
 
-	p := c.parser(tokenRange{from: c.index(node.Name.Start), to: value.from}, node.Span)
-	p.raw(false)
-	c.finish(p)
+	parser := c.parser(tokenRange{from: c.index(node.Name.Start), to: value.from}, node.Span)
+	parser.raw()
+	c.finish(parser)
 
-	if p.failed {
+	if parser.failed {
 		return
 	}
 
-	p = c.parser(value, node.Span)
+	parser = c.parser(value, node.Span)
 
 	switch {
 	case strings.HasPrefix(name, "--"),
 		namesInclude(around.raw, name):
-		p.raw(false)
-	case node.Block != nil && p.exhausted():
+		parser.raw()
+	case node.Block != nil && parser.exhausted():
 	default:
-		p.expression(stopNever, false)
-		p.expectEnd(ErrInvalidExpression)
+		parser.expression(stopNever)
+		parser.expectEnd(ErrInvalidExpression)
 	}
 
-	c.finish(p)
+	c.finish(parser)
 
 	if node.Block != nil {
 		inner := around
@@ -363,14 +372,14 @@ func (c *scssChecker) elseRule(node *Node, name string, around scssContext) {
 		c.report(node.Span, ErrMissingBlock)
 	}
 
-	p := c.preludeParser(node)
+	parser := c.preludeParser(node)
 
-	if name == elseIfName || p.scanKeyword("if") {
-		p.expression(stopNever, false)
+	if name == elseIfName || parser.scanKeyword("if") {
+		parser.expression(stopNever)
 	}
 
-	p.expectEnd(ErrInvalidPrelude)
-	c.finish(p)
+	parser.expectEnd(ErrInvalidPrelude)
+	c.finish(parser)
 	c.controlBlock(node, around)
 }
 
@@ -382,7 +391,6 @@ func (c *scssChecker) controlBlock(node *Node, around scssContext) {
 
 type ruleChecker func(check *scssChecker, node *Node, around scssContext)
 
-//nolint:cyclop // a lookup table: one case per kind of at-rule, no logic
 func ruleFor(name string) ruleChecker {
 	switch name {
 	case "@if", "@while", "@return", "@debug", "@warn", "@error":
@@ -425,10 +433,10 @@ func (c *scssChecker) preludeParser(node *Node) *scssParser {
 }
 
 func (c *scssChecker) expressionRule(node *Node, around scssContext) {
-	p := c.preludeParser(node)
-	p.expression(stopNever, false)
-	p.expectEnd(ErrInvalidExpression)
-	c.finish(p)
+	parser := c.preludeParser(node)
+	parser.expression(stopNever)
+	parser.expectEnd(ErrInvalidExpression)
+	c.finish(parser)
 
 	if name := c.ruleName(node); name == ifName || name == "@while" {
 		c.controlBlock(node, around)
@@ -436,15 +444,15 @@ func (c *scssChecker) expressionRule(node *Node, around scssContext) {
 }
 
 func (c *scssChecker) unknownRule(node *Node, around scssContext) {
-	p := c.preludeParser(node)
-	p.skip()
+	parser := c.preludeParser(node)
+	parser.skip()
 
-	if p.isDelim(p.pos, "!") {
-		p.fail(ErrInvalidPrelude, p.pos)
+	if parser.isDelim(parser.pos, "!") {
+		parser.fail(ErrInvalidPrelude, parser.pos)
 	}
 
-	p.raw(false)
-	c.finish(p)
+	parser.raw()
+	c.finish(parser)
 
 	inner := around
 	inner.unknown, inner.noDeclarations = true, false
@@ -458,7 +466,7 @@ func (c *scssChecker) unknownRule(node *Node, around scssContext) {
 
 func (c *scssChecker) atRuleName(node *Node) {
 	from := c.index(node.Name.Start)
-	p := c.parser(tokenRange{from: from, to: c.index(node.Name.End)}, node.Span)
-	p.raw(false)
-	c.finish(p)
+	parser := c.parser(tokenRange{from: from, to: c.index(node.Name.End)}, node.Span)
+	parser.raw()
+	c.finish(parser)
 }

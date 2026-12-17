@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fndtn-sh/estilo"
+	"github.com/fndtnlabs/estilo"
 )
 
 type checker struct {
@@ -146,13 +146,13 @@ func (check *checker) node(node *estilo.Node) {
 		return
 	}
 
-	after, ok := check.prelude(what, node)
-	if !ok {
+	after, valid := check.prelude(what, node)
+	if !valid {
 		return
 	}
 
-	after, ok = check.flags(what, node, after)
-	if !ok {
+	after, valid = check.flags(what, node, after)
+	if !valid {
 		return
 	}
 
@@ -175,7 +175,7 @@ func (check *checker) name(what string, node *estilo.Node) bool {
 		if !named {
 			check.t.Errorf("%s has an empty name", what)
 		}
-	default:
+	case estilo.RuleNode, estilo.CommentNode:
 		if named {
 			check.t.Errorf("%s has name %q", what, check.slice(node.Name))
 		}

@@ -125,9 +125,14 @@ func isOpener(kind TokenKind) bool {
 	switch kind {
 	case OpenCurlyToken, OpenParenToken, OpenSquareToken, FunctionToken, InterpolationToken:
 		return true
-	default:
-		return false
+	case WhitespaceToken, CommentToken, IdentToken, AtKeywordToken, HashToken, StringToken,
+		BadStringToken, URLToken, BadURLToken, DelimToken, NumberToken, PercentageToken,
+		DimensionToken, CDOToken, CDCToken, ColonToken, SemicolonToken, CommaToken,
+		CloseSquareToken, CloseParenToken, CloseCurlyToken, LineCommentToken, VariableToken,
+		endOfTokens:
 	}
+
+	return false
 }
 
 func isCloser(kind TokenKind) bool {
@@ -140,7 +145,12 @@ func closerOf(opener TokenKind) TokenKind {
 		return CloseCurlyToken
 	case OpenSquareToken:
 		return CloseSquareToken
-	default:
-		return CloseParenToken
+	case OpenParenToken, FunctionToken, WhitespaceToken, CommentToken, IdentToken,
+		AtKeywordToken, HashToken, StringToken, BadStringToken, URLToken, BadURLToken, DelimToken,
+		NumberToken, PercentageToken, DimensionToken, CDOToken, CDCToken, ColonToken,
+		SemicolonToken, CommaToken, CloseSquareToken, CloseParenToken, CloseCurlyToken,
+		LineCommentToken, VariableToken, endOfTokens:
 	}
+
+	return CloseParenToken
 }

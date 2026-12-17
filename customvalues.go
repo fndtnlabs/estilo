@@ -74,7 +74,10 @@ func (v *customValues) next(kind TokenKind, text string) {
 		v.startAtRule(text)
 	case IdentToken:
 		v.startName(text)
-	default:
+	case WhitespaceToken, CommentToken, FunctionToken, HashToken, StringToken, BadStringToken,
+		URLToken, BadURLToken, DelimToken, NumberToken, PercentageToken, DimensionToken, CDOToken,
+		CDCToken, ColonToken, CommaToken, OpenSquareToken, CloseSquareToken, OpenParenToken,
+		CloseParenToken, LineCommentToken, VariableToken, endOfTokens:
 	}
 
 	v.statement = kind == OpenCurlyToken || kind == CloseCurlyToken ||
@@ -108,7 +111,10 @@ func (v *customValues) inPlainPrelude(kind TokenKind) {
 		v.brackets = max(v.brackets-1, 0)
 	case CommaToken:
 		v.argumentStart = v.brackets == 0
-	default:
+	case WhitespaceToken, CommentToken, IdentToken, AtKeywordToken, HashToken, StringToken,
+		BadStringToken, URLToken, BadURLToken, DelimToken, NumberToken, PercentageToken,
+		DimensionToken, CDOToken, CDCToken, ColonToken, LineCommentToken, InterpolationToken,
+		VariableToken, endOfTokens:
 	}
 }
 
@@ -173,7 +179,11 @@ func (v *customValues) inInterpolation(kind TokenKind) {
 		v.interpolations++
 	case CloseCurlyToken:
 		v.interpolations--
-	default:
+	case WhitespaceToken, CommentToken, IdentToken, FunctionToken, AtKeywordToken, HashToken,
+		StringToken, BadStringToken, URLToken, BadURLToken, DelimToken, NumberToken,
+		PercentageToken, DimensionToken, CDOToken, CDCToken, ColonToken, SemicolonToken, CommaToken,
+		OpenSquareToken, CloseSquareToken, OpenParenToken, CloseParenToken, LineCommentToken,
+		VariableToken, endOfTokens:
 	}
 }
 
@@ -204,9 +214,14 @@ func (v *customValues) continuesName(kind TokenKind, text string) bool {
 		return true
 	case DelimToken:
 		return text == "-"
-	default:
-		return false
+	case WhitespaceToken, CommentToken, FunctionToken, AtKeywordToken, HashToken, StringToken,
+		BadStringToken, URLToken, BadURLToken, PercentageToken, CDOToken, CDCToken, ColonToken,
+		SemicolonToken, CommaToken, OpenSquareToken, CloseSquareToken, OpenParenToken,
+		CloseParenToken, OpenCurlyToken, CloseCurlyToken, LineCommentToken, VariableToken,
+		endOfTokens:
 	}
+
+	return false
 }
 
 func (v *customValues) inValue(kind TokenKind) {

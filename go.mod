@@ -1,3 +1,3 @@
-module github.com/fndtn-sh/estilo
+module github.com/fndtnlabs/estilo
 
 go 1.26.0

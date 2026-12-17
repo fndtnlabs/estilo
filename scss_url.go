@@ -86,25 +86,19 @@ func scanAuthority(text string) (authority, bool) {
 	found := authority{portStart: -1, end: len(text)}
 
 	for index := 0; index < found.end; index++ {
-		switch text[index] {
-		case '[':
-			if index != found.hostStart {
-				continue
-			}
-
+		switch char := text[index]; {
+		case char == '[' && index == found.hostStart:
 			closing := strings.IndexByte(text[index:], ']')
 			if closing < 0 {
 				return found, false
 			}
 
 			index += closing
-		case '@':
+		case char == '@':
 			found.hostStart, found.portStart = index+1, -1
-		case ':':
-			if found.portStart < 0 {
-				found.portStart = index
-			}
-		case '/', '\\', '?', '#':
+		case char == ':' && found.portStart < 0:
+			found.portStart = index
+		case strings.IndexByte(`/\?#`, char) >= 0:
 			found.end = index
 		default:
 		}

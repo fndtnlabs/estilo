@@ -31,10 +31,11 @@ type builder struct {
 	depth           int
 	rawDeclarations []string
 	tooDeep         bool
+	properties      bool
 }
 
 func build(sheet *Sheet, dialect *Dialect, tooDeep bool) []Error {
-	b := builder{
+	treeBuilder := builder{
 		source:  sheet.Source,
 		tokens:  sheet.Tokens,
 		dialect: dialect,
@@ -42,13 +43,13 @@ func build(sheet *Sheet, dialect *Dialect, tooDeep bool) []Error {
 		tooDeep: tooDeep,
 	}
 
-	b.consumeTopLevel()
+	treeBuilder.consumeTopLevel()
 
-	if len(b.scratch) > 0 {
-		sheet.Nodes = slices.Clip(b.scratch)
+	if len(treeBuilder.scratch) > 0 {
+		sheet.Nodes = slices.Clip(treeBuilder.scratch)
 	}
 
-	return b.errors
+	return treeBuilder.errors
 }
 
 func (b *builder) consumeTopLevel() {
@@ -59,8 +60,12 @@ func (b *builder) consumeTopLevel() {
 		case CommentToken, LineCommentToken:
 			b.consumeComment()
 		case AtKeywordToken:
-			b.consumeAtRule(false, false)
-		default:
+			b.consumeAtRule()
+		case IdentToken, FunctionToken, HashToken, StringToken, BadStringToken, URLToken,
+			BadURLToken, DelimToken, NumberToken, PercentageToken, DimensionToken, ColonToken,
+			SemicolonToken, CommaToken, OpenSquareToken, CloseSquareToken, OpenParenToken,
+			CloseParenToken, OpenCurlyToken, CloseCurlyToken, InterpolationToken, VariableToken,
+			endOfTokens:
 			b.consumeTopLevelItem(kind)
 		}
 	}
@@ -73,15 +78,15 @@ func (b *builder) consumeTopLevelItem(kind TokenKind) {
 	case kind == SemicolonToken && semicolons:
 		b.pos++
 	case b.startsAtRule(b.pos):
-		b.consumeAtRule(false, false)
+		b.consumeAtRule()
 	case b.dialect.TopLevelDeclarations || b.startsVariable(b.pos):
-		b.consumeDeclarationOrRule(false)
+		b.consumeDeclarationOrRule()
 	default:
-		b.consumeQualifiedRule(false, semicolons, ErrInvalidRule)
+		b.consumeQualifiedRule(semicolons, ErrInvalidRule)
 	}
 }
 
-func (b *builder) consumeBlockContents(properties bool) {
+func (b *builder) consumeBlockContents() {
 	for b.pos < len(b.tokens) {
 		switch b.tokens[b.pos].Kind {
 		case WhitespaceToken, SemicolonToken:
@@ -91,21 +96,24 @@ func (b *builder) consumeBlockContents(properties bool) {
 		case CloseCurlyToken:
 			return
 		case AtKeywordToken:
-			b.consumeAtRule(true, properties)
-		default:
-			b.consumeStatement(properties)
+			b.consumeAtRule()
+		case IdentToken, FunctionToken, HashToken, StringToken, BadStringToken, URLToken,
+			BadURLToken, DelimToken, NumberToken, PercentageToken, DimensionToken, CDOToken,
+			CDCToken, ColonToken, CommaToken, OpenSquareToken, CloseSquareToken, OpenParenToken,
+			CloseParenToken, OpenCurlyToken, InterpolationToken, VariableToken, endOfTokens:
+			b.consumeStatement()
 		}
 	}
 }
 
-func (b *builder) consumeStatement(properties bool) {
+func (b *builder) consumeStatement() {
 	switch {
 	case b.startsAtRule(b.pos):
-		b.consumeAtRule(true, properties)
-	case properties:
+		b.consumeAtRule()
+	case b.properties:
 		b.consumeProperty()
 	default:
-		b.consumeDeclarationOrRule(true)
+		b.consumeDeclarationOrRule()
 	}
 }
 
@@ -114,17 +122,17 @@ func (b *builder) consumeComment() {
 	b.pos++
 }
 
-func (b *builder) consumeDeclarationOrRule(nested bool) {
+func (b *builder) consumeDeclarationOrRule() {
 	start, reported, tooDeep := b.pos, len(b.errors), b.tooDeep
 
-	if b.consumeDeclaration(nested, false) {
+	if b.consumeDeclaration() {
 		return
 	}
 
 	b.pos, b.errors, b.tooDeep = start, b.errors[:reported], tooDeep
 
 	if b.startsVariable(start) {
-		b.dropStatement(start, nested)
+		b.dropStatement(start)
 
 		return
 	}
@@ -134,22 +142,22 @@ func (b *builder) consumeDeclarationOrRule(nested bool) {
 		dropped = ErrInvalidDeclaration
 	}
 
-	b.consumeQualifiedRule(nested, nested || b.dialect.TopLevelSemicolons, dropped)
+	b.consumeQualifiedRule(b.nested() || b.dialect.TopLevelSemicolons, dropped)
 }
 
 func (b *builder) consumeProperty() {
 	start, reported, tooDeep := b.pos, len(b.errors), b.tooDeep
 
-	if b.consumeDeclaration(true, true) {
+	if b.consumeDeclaration() {
 		return
 	}
 
 	b.pos, b.errors, b.tooDeep = start, b.errors[:reported], tooDeep
-	b.dropStatement(start, true)
+	b.dropStatement(start)
 }
 
-func (b *builder) dropStatement(start int, nested bool) {
-	for kind := b.kindAt(b.pos); !endsStatement(kind, nested); kind = b.kindAt(b.pos) {
+func (b *builder) dropStatement(start int) {
+	for kind := b.kindAt(b.pos); !b.endsStatement(kind); kind = b.kindAt(b.pos) {
 		b.consumeComponentValue()
 
 		if kind == OpenCurlyToken {
@@ -169,7 +177,7 @@ type value struct {
 	braced     bool
 }
 
-func (b *builder) consumeDeclaration(nested, inProperty bool) bool {
+func (b *builder) consumeDeclaration() bool {
 	start := b.pos
 	variable := b.startsVariable(start)
 	node := Node{Kind: DeclarationNode}
@@ -179,15 +187,19 @@ func (b *builder) consumeDeclaration(nested, inProperty bool) bool {
 	}
 
 	node.Start = b.tokens[start].Start
-	raw := !variable && b.isRaw(node.Name)
 
-	if b.dialect.NestedProperties && !raw && !variable {
-		return b.consumePropertyValue(&node, nested, inProperty)
-	}
+	var found value
 
-	found, ok := b.consumeDeclarationValue(nested, raw)
-	if !ok {
-		return false
+	switch {
+	case !variable && b.isRaw(node.Name):
+		found = b.consumeRawValue()
+	case b.dialect.NestedProperties && !variable:
+		return b.consumePropertyValue(&node)
+	default:
+		var ok bool
+		if found, ok = b.consumeDeclarationValue(); !ok {
+			return false
+		}
 	}
 
 	b.keepValue(&node, &found)
@@ -197,23 +209,23 @@ func (b *builder) consumeDeclaration(nested, inProperty bool) bool {
 	return true
 }
 
-func (b *builder) consumeDeclarationValue(nested, raw bool) (value, bool) {
+func (b *builder) consumeDeclarationValue() (value, bool) {
 	first := b.nextSignificant(b.pos)
-	if !raw && b.kindAt(first) == OpenCurlyToken && b.valueAfterBlock(first, nested) {
+	if b.kindAt(first) == OpenCurlyToken && b.valueAfterBlock(first) {
 		return value{}, false
 	}
 
-	found := b.consumeValue(nested, raw)
+	found := b.consumeValue()
 
-	return found, !found.braced && (raw || !found.curly || found.components <= 1)
+	return found, !found.braced && (!found.curly || found.components <= 1)
 }
 
-func (b *builder) consumePropertyValue(node *Node, nested, inProperty bool) bool {
-	if !inProperty && b.kindAt(b.pos) == ColonToken {
+func (b *builder) consumePropertyValue(node *Node) bool {
+	if !b.properties && b.kindAt(b.pos) == ColonToken {
 		return false
 	}
 
-	selector := !inProperty && b.startsSelector(b.pos)
+	selector := !b.properties && b.startsSelector(b.pos)
 
 	if after := b.nextSignificant(b.pos); b.kindAt(after) == OpenCurlyToken {
 		b.pos = after
@@ -222,7 +234,7 @@ func (b *builder) consumePropertyValue(node *Node, nested, inProperty bool) bool
 		return true
 	}
 
-	found := b.consumeValue(nested, false)
+	found := b.consumeValue()
 	if found.braced && selector {
 		return false
 	}
@@ -334,9 +346,14 @@ func (b *builder) startsPropertyHack(index int) bool {
 		return true
 	case DelimToken:
 		return b.text(index) == "*" || b.text(index) == "." || b.text(index) == "#"
-	default:
-		return false
+	case WhitespaceToken, CommentToken, IdentToken, FunctionToken, AtKeywordToken, StringToken,
+		BadStringToken, URLToken, BadURLToken, NumberToken, PercentageToken, DimensionToken,
+		CDOToken, CDCToken, SemicolonToken, CommaToken, OpenSquareToken, CloseSquareToken,
+		OpenParenToken, CloseParenToken, OpenCurlyToken, CloseCurlyToken, LineCommentToken,
+		InterpolationToken, VariableToken, endOfTokens:
 	}
+
+	return false
 }
 
 func (b *builder) consumeNameRest() {
@@ -368,18 +385,28 @@ func (b *builder) startsInterpolatedName(index int) bool {
 		return true
 	case DelimToken:
 		return b.text(index) == "-" && b.kindAt(index+1) == InterpolationToken
-	default:
-		return false
+	case WhitespaceToken, CommentToken, FunctionToken, AtKeywordToken, HashToken, StringToken,
+		BadStringToken, URLToken, BadURLToken, NumberToken, PercentageToken, DimensionToken,
+		CDOToken, CDCToken, ColonToken, SemicolonToken, CommaToken, OpenSquareToken,
+		CloseSquareToken, OpenParenToken, CloseParenToken, OpenCurlyToken, CloseCurlyToken,
+		LineCommentToken, VariableToken, endOfTokens:
 	}
+
+	return false
 }
 
 func (b *builder) startsSelector(index int) bool {
 	switch b.kindAt(index) {
 	case IdentToken, FunctionToken, URLToken, BadURLToken:
 		return true
-	default:
-		return b.startsInterpolatedName(index)
+	case WhitespaceToken, CommentToken, AtKeywordToken, HashToken, StringToken, BadStringToken,
+		DelimToken, NumberToken, PercentageToken, DimensionToken, CDOToken, CDCToken, ColonToken,
+		SemicolonToken, CommaToken, OpenSquareToken, CloseSquareToken, OpenParenToken,
+		CloseParenToken, OpenCurlyToken, CloseCurlyToken, LineCommentToken, InterpolationToken,
+		VariableToken, endOfTokens:
 	}
+
+	return b.startsInterpolatedName(index)
 }
 
 func (b *builder) startsVariable(index int) bool {
@@ -395,9 +422,14 @@ func (b *builder) startsVariable(index int) bool {
 
 		return b.kindAt(dot) == DelimToken && b.text(dot) == "." &&
 			b.kindAt(dot+1) == VariableToken
-	default:
-		return false
+	case WhitespaceToken, CommentToken, FunctionToken, AtKeywordToken, HashToken, StringToken,
+		BadStringToken, URLToken, BadURLToken, DelimToken, NumberToken, PercentageToken,
+		DimensionToken, CDOToken, CDCToken, ColonToken, SemicolonToken, CommaToken, OpenSquareToken,
+		CloseSquareToken, OpenParenToken, CloseParenToken, OpenCurlyToken, CloseCurlyToken,
+		LineCommentToken, InterpolationToken, endOfTokens:
 	}
+
+	return false
 }
 
 func (b *builder) startsAtRule(index int) bool {
@@ -405,17 +437,30 @@ func (b *builder) startsAtRule(index int) bool {
 		b.startsInterpolatedName(index+1)
 }
 
-func (b *builder) consumeValue(nested, custom bool) value {
+func (b *builder) consumeRawValue() value {
 	found := value{start: b.pos}
 
-	for kind := b.kindAt(b.pos); !endsStatement(kind, nested); kind = b.kindAt(b.pos) {
+	for !b.endsStatement(b.kindAt(b.pos)) {
+		b.consumeComponentValue()
+	}
+
+	found.end = b.pos
+	b.findFlags(&found)
+
+	return found
+}
+
+func (b *builder) consumeValue() value {
+	found := value{start: b.pos}
+
+	for kind := b.kindAt(b.pos); !b.endsStatement(kind); kind = b.kindAt(b.pos) {
 		if isTrivia(kind) {
 			b.pos++
 
 			continue
 		}
 
-		if kind == OpenCurlyToken && !custom && found.components > 0 {
+		if kind == OpenCurlyToken && found.components > 0 {
 			found.braced = true
 
 			break
@@ -433,11 +478,11 @@ func (b *builder) consumeValue(nested, custom bool) value {
 	return found
 }
 
-func (b *builder) valueAfterBlock(opener int, nested bool) bool {
+func (b *builder) valueAfterBlock(opener int) bool {
 	after := b.simpleBlockEnd(opener)
 	end := after
 
-	for kind := b.kindAt(end); !endsStatement(kind, nested); kind = b.kindAt(end) {
+	for kind := b.kindAt(end); !b.endsStatement(kind); kind = b.kindAt(end) {
 		if isOpener(kind) || isCloser(kind) {
 			return true
 		}
@@ -453,27 +498,33 @@ func (b *builder) valueAfterBlock(opener int, nested bool) bool {
 
 func (b *builder) simpleBlockEnd(opener int) int {
 	if b.blockEnds == nil {
-		b.blockEnds = make([]int, len(b.tokens))
-		open := []int{}
-
-		for index, token := range b.tokens {
-			b.blockEnds[index] = len(b.tokens)
-
-			switch {
-			case isOpener(token.Kind):
-				open = append(open, index)
-			case isCloser(token.Kind):
-				innermost := len(open) - 1
-				if innermost >= 0 && closerOf(b.tokens[open[innermost]].Kind) == token.Kind {
-					b.blockEnds[open[innermost]] = index + 1
-					open = open[:innermost]
-				}
-			default:
-			}
-		}
+		b.blockEnds = matchingEnds(b.tokens)
 	}
 
 	return b.blockEnds[opener]
+}
+
+func matchingEnds(tokens []Token) []int {
+	ends := make([]int, len(tokens))
+	open := []int{}
+
+	for index, token := range tokens {
+		ends[index] = len(tokens)
+
+		switch {
+		case isOpener(token.Kind):
+			open = append(open, index)
+		case isCloser(token.Kind):
+			innermost := len(open) - 1
+			if innermost >= 0 && closerOf(tokens[open[innermost]].Kind) == token.Kind {
+				ends[open[innermost]] = index + 1
+				open = open[:innermost]
+			}
+		default:
+		}
+	}
+
+	return ends
 }
 
 func (b *builder) findFlags(found *value) {
@@ -508,11 +559,15 @@ func (b *builder) previousSignificant(index, floor int) int {
 	return -1
 }
 
-func endsStatement(kind TokenKind, nested bool) bool {
-	return kind == endOfTokens || kind == SemicolonToken || kind == CloseCurlyToken && nested
+func (b *builder) nested() bool {
+	return b.depth > 0
 }
 
-func (b *builder) consumeAtRule(nested, properties bool) {
+func (b *builder) endsStatement(kind TokenKind) bool {
+	return kind == endOfTokens || kind == SemicolonToken || kind == CloseCurlyToken && b.nested()
+}
+
+func (b *builder) consumeAtRule() {
 	start := b.pos
 	b.pos++
 
@@ -524,7 +579,7 @@ func (b *builder) consumeAtRule(nested, properties bool) {
 
 	for {
 		kind := b.kindAt(b.pos)
-		if endsStatement(kind, nested) {
+		if b.endsStatement(kind) {
 			node.Prelude = b.trimmed(preludeStart, b.pos)
 			b.end(&node)
 			b.scratch = append(b.scratch, node)
@@ -541,7 +596,7 @@ func (b *builder) consumeAtRule(nested, properties bool) {
 				b.rawDeclarations = rule.rawDeclarations
 			}
 
-			b.consumeBlock(&node, properties && rule.contents == contentsInherited)
+			b.consumeBlock(&node, b.properties && rule.contents == contentsInherited)
 			b.rawDeclarations = raw
 			b.scratch = append(b.scratch, node)
 
@@ -552,10 +607,10 @@ func (b *builder) consumeAtRule(nested, properties bool) {
 	}
 }
 
-func (b *builder) consumeQualifiedRule(nested, stopAtSemicolon bool, dropped ErrorCode) {
+func (b *builder) consumeQualifiedRule(stopAtSemicolon bool, dropped ErrorCode) {
 	start := b.pos
 
-	semicolon, ok := b.consumeRulePrelude(nested, stopAtSemicolon)
+	semicolon, ok := b.consumeRulePrelude(stopAtSemicolon)
 	if !ok {
 		b.drop(start, dropped)
 
@@ -579,7 +634,7 @@ func (b *builder) consumeQualifiedRule(nested, stopAtSemicolon bool, dropped Err
 	b.scratch = append(b.scratch, node)
 }
 
-func (b *builder) consumeRulePrelude(nested, stopAtSemicolon bool) (int, bool) {
+func (b *builder) consumeRulePrelude(stopAtSemicolon bool) (int, bool) {
 	semicolon := -1
 
 	for {
@@ -587,7 +642,7 @@ func (b *builder) consumeRulePrelude(nested, stopAtSemicolon bool) (int, bool) {
 
 		switch {
 		case kind == endOfTokens, kind == SemicolonToken && stopAtSemicolon,
-			kind == CloseCurlyToken && nested:
+			kind == CloseCurlyToken && b.nested():
 			return semicolon, false
 		case kind == OpenCurlyToken:
 			return semicolon, true
@@ -629,7 +684,10 @@ func (b *builder) consumeBlock(node *Node, properties bool) {
 	b.pos++
 	b.depth++
 	base := len(b.scratch)
-	b.consumeBlockContents(properties)
+	outer := b.properties
+	b.properties = properties
+	b.consumeBlockContents()
+	b.properties = outer
 	node.Children = b.keep(b.scratch[base:])
 	b.scratch = b.scratch[:base]
 	b.depth--
@@ -704,6 +762,12 @@ func (b *builder) consumeSimpleBlock() bool {
 		b.pos++
 	}
 
+	b.reportUnclosedOpeners()
+
+	return false
+}
+
+func (b *builder) reportUnclosedOpeners() {
 	for _, opener := range b.openers {
 		code := ErrUnclosedBlock
 		if b.tokens[opener].Kind == InterpolationToken {
@@ -712,8 +776,6 @@ func (b *builder) consumeSimpleBlock() bool {
 
 		b.report(code, b.tokens[opener].Span)
 	}
-
-	return false
 }
 
 func (b *builder) open() {
@@ -763,32 +825,32 @@ func (b *builder) nextSignificant(index int) int {
 	return index
 }
 
-func (b *builder) trimmed(from, to int) []Token {
-	for from < to && isTrivia(b.tokens[from].Kind) {
-		from++
+func (b *builder) trimmed(start, end int) []Token {
+	for start < end && isTrivia(b.tokens[start].Kind) {
+		start++
 	}
 
-	for to > from && isTrivia(b.tokens[to-1].Kind) {
-		to--
+	for end > start && isTrivia(b.tokens[end-1].Kind) {
+		end--
 	}
 
-	if from == to {
+	if start == end {
 		return nil
 	}
 
-	return b.tokens[from:to:to]
+	return b.tokens[start:end:end]
 }
 
-func (b *builder) looksLikeCustomProperty(from, to int) bool {
-	name := b.nextSignificant(from)
-	if name >= to || b.tokens[name].Kind != IdentToken ||
+func (b *builder) looksLikeCustomProperty(start, end int) bool {
+	name := b.nextSignificant(start)
+	if name >= end || b.tokens[name].Kind != IdentToken ||
 		!b.isCustomProperty(b.tokens[name].Span) {
 		return false
 	}
 
 	colon := b.nextSignificant(name + 1)
 
-	return colon < to && b.tokens[colon].Kind == ColonToken
+	return colon < end && b.tokens[colon].Kind == ColonToken
 }
 
 func (b *builder) isCustomProperty(name Span) bool {

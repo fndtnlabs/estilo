@@ -1,26 +1,25 @@
 package estilo
 
 type argumentList struct {
-	names      nameSet
-	positional int
-	rest       bool
-	done       bool
+	names nameSet
+	rest  bool
+	done  bool
 }
 
-func (p *scssParser) arguments(allowEmptySecond, mixin bool) bool {
+func (p *scssParser) arguments(until stop) bool {
 	list := argumentList{names: p.check.nameSet()}
-	ok := p.argumentList(&list, allowEmptySecond, mixin)
+	ok := p.argumentList(&list, until)
 	list.names.release()
 
 	return ok
 }
 
-func (p *scssParser) argumentList(list *argumentList, allowEmptySecond, mixin bool) bool {
+func (p *scssParser) argumentList(list *argumentList, until stop) bool {
 	p.pos++
 	p.skip()
 
 	for !list.done && p.lookingAtExpression() {
-		if !p.argument(list, mixin) {
+		if !p.argument(list, until) {
 			return false
 		}
 
@@ -30,22 +29,14 @@ func (p *scssParser) argumentList(list *argumentList, allowEmptySecond, mixin bo
 
 		p.pos++
 		p.skip()
-
-		if allowEmptySecond && list.onlyFirst() && p.kind(p.pos) == CloseParenToken {
-			break
-		}
 	}
 
 	return p.expect(CloseParenToken)
 }
 
-func (l *argumentList) onlyFirst() bool {
-	return l.positional == 1 && l.names.empty() && !l.rest
-}
-
-func (p *scssParser) argument(list *argumentList, mixin bool) bool {
+func (p *scssParser) argument(list *argumentList, until stop) bool {
 	start := p.pos
-	if !p.expression(stopComma, !mixin) {
+	if !p.expression(until) {
 		return false
 	}
 
@@ -59,14 +50,12 @@ func (p *scssParser) argument(list *argumentList, mixin bool) bool {
 
 		p.pos++
 
-		return p.expression(stopComma, !mixin)
+		return p.expression(until)
 	case p.isDelim(p.pos, "."):
 		return p.restArgument(list)
 	case !list.names.empty():
 		return p.fail(ErrInvalidExpression, start)
 	default:
-		list.positional++
-
 		return true
 	}
 }
@@ -175,7 +164,7 @@ func (p *scssParser) parameter(names *nameSet) bool {
 	case p.kind(p.pos) == ColonToken:
 		p.pos++
 
-		if !p.expression(stopComma, false) {
+		if !p.expression(stopComma) {
 			return false
 		}
 	case p.isDelim(p.pos, "."):

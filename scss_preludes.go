@@ -27,38 +27,38 @@ func (p *scssParser) expectKeyword(word string) bool {
 }
 
 func (c *scssChecker) eachRule(node *Node, around scssContext) {
-	p := c.preludeParser(node)
+	parser := c.preludeParser(node)
 
-	if p.variableName() {
-		for p.scanComma() {
-			p.variableName()
+	if parser.variableName() {
+		for parser.scanComma() {
+			parser.variableName()
 		}
 	}
 
-	if p.expectKeyword("in") {
-		p.expression(stopNever, false)
-		p.expectEnd(ErrInvalidExpression)
+	if parser.expectKeyword("in") {
+		parser.expression(stopNever)
+		parser.expectEnd(ErrInvalidExpression)
 	}
 
-	c.finish(p)
+	c.finish(parser)
 	c.controlBlock(node, around)
 }
 
 func (c *scssChecker) forRule(node *Node, around scssContext) {
-	p := c.preludeParser(node)
+	parser := c.preludeParser(node)
 
-	if p.variableName() && p.expectKeyword("from") && p.expression(stopForKeyword, false) {
-		if p.stopsAt(stopForKeyword) {
-			p.skip()
-			p.pos++
-			p.expression(stopNever, false)
-			p.expectEnd(ErrInvalidExpression)
+	if parser.variableName() && parser.expectKeyword("from") && parser.expression(stopForKeyword) {
+		if parser.stopsAt(stopForKeyword) {
+			parser.skip()
+			parser.pos++
+			parser.expression(stopNever)
+			parser.expectEnd(ErrInvalidExpression)
 		} else {
-			p.fail(ErrInvalidPrelude, p.pos)
+			parser.fail(ErrInvalidPrelude, parser.pos)
 		}
 	}
 
-	c.finish(p)
+	c.finish(parser)
 	c.controlBlock(node, around)
 }
 
@@ -90,23 +90,23 @@ func (p *scssParser) emptyURLName() (string, bool) {
 }
 
 func (c *scssChecker) mixinRule(node *Node, around scssContext) {
-	p := c.preludeParser(node)
+	parser := c.preludeParser(node)
 
-	if name, ok := p.callableName(); ok {
+	if name, ok := parser.callableName(); ok {
 		if strings.HasPrefix(name, "--") {
-			p.fail(ErrInvalidPrelude, p.pos-1)
+			parser.fail(ErrInvalidPrelude, parser.pos-1)
 		}
 
-		p.skip()
+		parser.skip()
 
-		if p.kind(p.pos) == OpenParenToken {
-			p.parameters()
+		if parser.kind(parser.pos) == OpenParenToken {
+			parser.parameters()
 		}
 
-		p.expectEnd(ErrInvalidPrelude)
+		parser.expectEnd(ErrInvalidPrelude)
 	}
 
-	c.finish(p)
+	c.finish(parser)
 
 	inner := around
 	inner.mixin, inner.noDeclarations = true, false
@@ -124,21 +124,21 @@ func (c *scssChecker) functionRule(node *Node, around scssContext) {
 		c.report(node.Span, ErrMissingBlock)
 	}
 
-	p := c.preludeParser(node)
-	p.skip()
-	emptyParameters := p.kind(p.pos) == URLToken
+	parser := c.preludeParser(node)
+	parser.skip()
+	emptyParameters := parser.kind(parser.pos) == URLToken
 
-	if name, ok := p.callableName(); ok {
+	if name, ok := parser.callableName(); ok {
 		if isReservedFunction(name) {
-			p.fail(ErrInvalidPrelude, p.pos-1)
+			parser.fail(ErrInvalidPrelude, parser.pos-1)
 		}
 
-		if emptyParameters || p.parameters() {
-			p.expectEnd(ErrInvalidPrelude)
+		if emptyParameters || parser.parameters() {
+			parser.expectEnd(ErrInvalidPrelude)
 		}
 	}
 
-	c.finish(p)
+	c.finish(parser)
 
 	inner := around
 	inner.function, inner.properties, inner.noDeclarations = true, false, false
@@ -155,11 +155,11 @@ func isReservedFunction(name string) bool {
 }
 
 func (c *scssChecker) includeRule(node *Node, around scssContext) {
-	p := c.preludeParser(node)
-	using := p.includePrelude()
-	c.finish(p)
+	parser := c.preludeParser(node)
+	using := parser.includePrelude()
+	c.finish(parser)
 
-	if using && node.Block == nil && !p.failed {
+	if using && node.Block == nil && !parser.failed {
 		c.report(node.Span, ErrMissingBlock)
 	}
 
@@ -191,7 +191,7 @@ func (p *scssParser) includePrelude() bool {
 
 	p.skip()
 
-	if p.kind(p.pos) == OpenParenToken && !p.arguments(false, true) {
+	if p.kind(p.pos) == OpenParenToken && !p.arguments(stopComma) {
 		return false
 	}
 
@@ -216,7 +216,7 @@ func (p *scssParser) urlInclude() bool {
 		fallback: token.Span,
 	}
 
-	if child.arguments(false, true) {
+	if child.arguments(stopComma) {
 		child.expectEnd(ErrInvalidPrelude)
 	}
 
@@ -237,71 +237,71 @@ func (p *scssParser) urlInclude() bool {
 }
 
 func (c *scssChecker) contentRule(node *Node, _ scssContext) {
-	p := c.preludeParser(node)
-	p.skip()
+	parser := c.preludeParser(node)
+	parser.skip()
 
-	if p.kind(p.pos) == OpenParenToken {
-		p.arguments(false, true)
+	if parser.kind(parser.pos) == OpenParenToken {
+		parser.arguments(stopComma)
 	}
 
-	p.expectEnd(ErrInvalidPrelude)
-	c.finish(p)
+	parser.expectEnd(ErrInvalidPrelude)
+	c.finish(parser)
 }
 
 func (c *scssChecker) extendRule(node *Node, _ scssContext) {
-	p := c.preludeParser(node)
+	parser := c.preludeParser(node)
 
-	for p.pos < len(p.tokens) && !p.failed && !p.isDelim(p.pos, "!") {
-		p.rawToken()
+	for parser.pos < len(parser.tokens) && !parser.failed && !parser.isDelim(parser.pos, "!") {
+		parser.rawToken()
 	}
 
-	if p.isDelim(p.pos, "!") {
-		if !strings.EqualFold(p.flagName(p.pos), "optional") {
-			p.failFlag(p.pos)
+	if parser.isDelim(parser.pos, "!") {
+		if !strings.EqualFold(parser.flagName(parser.pos), "optional") {
+			parser.failFlag(parser.pos)
 		}
 
-		p.pos += flagTokens
+		parser.pos += flagTokens
 	}
 
-	p.expectEnd(ErrInvalidPrelude)
-	c.finish(p)
+	parser.expectEnd(ErrInvalidPrelude)
+	c.finish(parser)
 }
 
 func (c *scssChecker) atRootRule(node *Node, around scssContext) {
-	p := c.preludeParser(node)
-	p.skip()
+	parser := c.preludeParser(node)
+	parser.skip()
 
 	inner := around
 	inner.properties = false
 
 	switch {
-	case p.kind(p.pos) == OpenParenToken:
-		p.atRootQuery()
+	case parser.kind(parser.pos) == OpenParenToken:
+		parser.atRootQuery()
 
 		inner.noDeclarations = !around.allowsDeclarations()
-	case p.pos >= len(p.tokens):
+	case parser.pos >= len(parser.tokens):
 		inner.noDeclarations = !around.allowsDeclarations()
 	default:
-		p.raw(true)
+		parser.rawSelector()
 
 		inner.styleRule, inner.noDeclarations = true, false
 	}
 
-	c.finish(p)
+	c.finish(parser)
 	c.block(node.Children, inner)
 }
 
 func (p *scssParser) atRootQuery() bool {
 	p.pos++
 
-	if !p.expression(stopNever, false) {
+	if !p.expression(stopNever) {
 		return false
 	}
 
 	if p.kind(p.pos) == ColonToken {
 		p.pos++
 
-		if !p.expression(stopNever, false) {
+		if !p.expression(stopNever) {
 			return false
 		}
 	}
@@ -310,45 +310,45 @@ func (p *scssParser) atRootQuery() bool {
 }
 
 func (c *scssChecker) charsetRule(node *Node) {
-	p := c.preludeParser(node)
-	p.skip()
+	parser := c.preludeParser(node)
+	parser.skip()
 
-	if c.name(node) != "@charset" || p.kind(p.pos) != StringToken {
-		p.fail(ErrInvalidPrelude, p.pos)
+	if c.name(node) != "@charset" || parser.kind(parser.pos) != StringToken {
+		parser.fail(ErrInvalidPrelude, parser.pos)
 	}
 
-	p.pos++
+	parser.pos++
 
-	if p.kind(p.pos) == WhitespaceToken {
-		p.fail(ErrInvalidPrelude, p.pos-1)
+	if parser.kind(parser.pos) == WhitespaceToken {
+		parser.fail(ErrInvalidPrelude, parser.pos-1)
 	}
 
-	p.expectEnd(ErrInvalidPrelude)
-	c.finish(p)
+	parser.expectEnd(ErrInvalidPrelude)
+	c.finish(parser)
 
-	if node.Block != nil && !p.failed {
+	if node.Block != nil && !parser.failed {
 		c.report(node.Span, ErrUnexpectedBlock)
 	}
 }
 
 func (c *scssChecker) mozDocumentRule(node *Node, around scssContext) {
-	p := c.preludeParser(node)
+	parser := c.preludeParser(node)
 
-	for !p.failed {
-		p.skip()
+	for !parser.failed {
+		parser.skip()
 
-		if !p.documentFunction() {
+		if !parser.documentFunction() {
 			break
 		}
 
-		if !p.scanComma() {
-			p.expectEnd(ErrInvalidPrelude)
+		if !parser.scanComma() {
+			parser.expectEnd(ErrInvalidPrelude)
 
 			break
 		}
 	}
 
-	c.finish(p)
+	c.finish(parser)
 	c.block(node.Children, around)
 }
 
@@ -367,32 +367,42 @@ func (p *scssParser) documentFunction() bool {
 		p.pos++
 
 		return p.embedded(index)
+	case p.adjacentKind(index+1, OpenParenToken) && p.text(index) == "regexp":
+		p.pos++
+
+		return p.regexpArgument()
 	case p.adjacentKind(index+1, OpenParenToken) && slices.Contains(
-		[]string{urlWord, urlPrefixWord, "domain", "regexp"}, p.text(index),
+		[]string{urlWord, urlPrefixWord, "domain"}, p.text(index),
 	):
 		p.pos++
 
-		return p.documentArgument(p.text(index) == "regexp")
+		return p.documentArgument()
 	default:
 		return p.fail(ErrInvalidPrelude, index)
 	}
 }
 
-func (p *scssParser) documentArgument(regexp bool) bool {
+func (p *scssParser) documentArgument() bool {
 	open := p.pos
 	closer := p.matchingParen(open)
 
-	if !regexp && closer < len(p.tokens) &&
-		p.isRawURL(p.tokens[open].End, p.tokens[closer].Start) {
+	if closer < len(p.tokens) && p.isRawURL(p.tokens[open].End, p.tokens[closer].Start) {
 		return p.rawArguments(rawOptions{})
 	}
 
 	p.pos++
+	p.skip()
 
-	if !regexp {
-		p.skip()
-	}
+	return p.quotedArgument()
+}
 
+func (p *scssParser) regexpArgument() bool {
+	p.pos++
+
+	return p.quotedArgument()
+}
+
+func (p *scssParser) quotedArgument() bool {
 	if p.kind(p.pos) != StringToken || p.kind(p.pos+1) != CloseParenToken {
 		return p.fail(ErrInvalidPrelude, p.pos)
 	}
@@ -417,7 +427,10 @@ func (p *scssParser) matchingParen(open int) int {
 			if depth == 0 {
 				return index
 			}
-		default:
+		case WhitespaceToken, CommentToken, IdentToken, FunctionToken, AtKeywordToken, HashToken,
+			StringToken, BadStringToken, URLToken, BadURLToken, DelimToken, NumberToken,
+			PercentageToken, DimensionToken, CDOToken, CDCToken, ColonToken, SemicolonToken,
+			CommaToken, LineCommentToken, VariableToken, endOfTokens:
 		}
 	}
 

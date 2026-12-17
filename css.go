@@ -15,7 +15,6 @@ func CSS() *Dialect {
 	return &Dialect{atRules: cssAtRule, grammar: checkCharsets}
 }
 
-//nolint:cyclop // a lookup table: one case per kind of at-rule, no logic
 func cssAtRule(name string) atRule {
 	switch strings.Map(asciiLower, Unescape(name)) {
 	case "charset":
@@ -106,13 +105,13 @@ func checkCharsets(sheet *Sheet) []Error {
 }
 
 func isEncodingDeclaration(text string, end int) bool {
-	label, ok := strings.CutPrefix(text, charsetStart)
-	if !ok || end > charsetSniffedBytes {
+	label, prefixed := strings.CutPrefix(text, charsetStart)
+	if !prefixed || end > charsetSniffedBytes {
 		return false
 	}
 
-	label, ok = strings.CutSuffix(label, charsetEnd)
-	if !ok {
+	label, suffixed := strings.CutSuffix(label, charsetEnd)
+	if !suffixed {
 		return false
 	}
 
