@@ -1,0 +1,39 @@
+Tailwind throws on a @source whose path, after not and inside inline(…), does not start and end
+with the same quote (tailwindcss v4.3.5 packages/tailwindcss/src/index.ts:267-287, "`@source` paths
+must be quoted."), and compares the first and last character of the whole prelude alone, so
+"a" "b" compiles. The path in @config is not checked.
+-- input --
+@source ../components;
+@source;
+@source not ../a;
+@source not "../a";
+@source inline(flex);
+@source not inline( 'flex' );
+@source not /**/ "../a";
+@source "../a" /* c */;
+@source "../a" "../b";
+@source "../a" ../b;
+@config ./tailwind.config.js;
+.a { @source ../a; }
+-- tree --
+at-rule 0..22 name 0..7 "@source" prelude "../components"
+at-rule 23..31 name 23..30 "@source"
+at-rule 32..49 name 32..39 "@source" prelude "not ../a"
+at-rule 50..69 name 50..57 "@source" prelude "not \"../a\""
+at-rule 70..91 name 70..77 "@source" prelude "inline(flex)"
+at-rule 92..121 name 92..99 "@source" prelude "not inline( 'flex' )"
+at-rule 122..146 name 122..129 "@source" prelude "not /**/ \"../a\""
+at-rule 147..170 name 147..154 "@source" prelude "\"../a\""
+at-rule 171..193 name 171..178 "@source" prelude "\"../a\" \"../b\""
+at-rule 194..214 name 194..201 "@source" prelude "\"../a\" ../b"
+at-rule 215..244 name 215..222 "@config" prelude "./tailwind.config.js"
+rule 245..265 prelude ".a" block 249..264
+  at-rule 250..263 name 250..257 "@source" prelude "../a"
+-- errors --
+0..22 invalid-prelude "@source ../components;"
+23..31 invalid-prelude "@source;"
+32..49 invalid-prelude "@source not ../a;"
+70..91 invalid-prelude "@source inline(flex);"
+122..146 invalid-prelude "@source not /**/ \"../a\";"
+194..214 invalid-prelude "@source \"../a\" ../b;"
+250..263 misplaced-at-rule "@source ../a;"

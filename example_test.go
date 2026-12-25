@@ -8,18 +8,18 @@ import (
 )
 
 func Example() {
-	sheet := estilo.Parse(`.card {
+	document := estilo.Parse(`.card {
   color: red;
   &:hover { color: blue !important }
 }
 @import "theme.css";`, estilo.CSS())
 
-	for node := range sheet.All() {
-		fmt.Printf("%s %q %q\n", node.Kind, sheet.Text(node.Name), sheet.PreludeText(node))
+	for node := range document.All() {
+		fmt.Printf("%s %q %q\n", node.Kind, document.Text(node.Name), document.PreludeText(node))
 	}
 
-	for _, found := range sheet.Errors {
-		fmt.Printf("%s %q\n", found.Code, sheet.Text(found.Span))
+	for _, found := range document.Errors {
+		fmt.Printf("%s %q\n", found.Code, document.Text(found.Span))
 	}
 	// Output:
 	// rule "" ".card"
@@ -30,7 +30,53 @@ func Example() {
 	// misplaced-at-rule "@import \"theme.css\";"
 }
 
-func ExampleSheet_Calls() {
+func ExampleParse_css() {
+	document := estilo.Parse(`@layer base;
+@import "theme.css";
+.card { color: red !important; $size: 1px }`, estilo.CSS())
+
+	for _, found := range document.Errors {
+		fmt.Printf("%s at %d: %s\n", found.Code, found.Start, document.Text(found.Span))
+	}
+	// Output:
+	// invalid-rule at 65: $size: 1px
+}
+
+func ExampleParse_scss() {
+	document := estilo.Parse(`$size: 1px !default; // the thinnest line
+@mixin line($color) { border: $size solid $color; }`, estilo.SCSS())
+
+	for node := range document.All() {
+		fmt.Printf("%s %q %q\n", node.Kind, document.Text(node.Name), document.PreludeText(node))
+	}
+	// Output:
+	// declaration "$size" "1px"
+	// comment "" ""
+	// at-rule "@mixin" "line($color)"
+	// declaration "border" "$size solid $color"
+}
+
+func ExampleParse_tailwind() {
+	document := estilo.Parse(`@theme { --color-*: initial; --color-accent: red }
+@theme { color: red }`, estilo.Tailwind())
+
+	for node := range document.All() {
+		if node.Kind == estilo.DeclarationNode {
+			fmt.Printf("%s: %s\n", document.Text(node.Name), document.PreludeText(node))
+		}
+	}
+
+	for _, found := range document.Errors {
+		fmt.Printf("%s at %d: %s\n", found.Code, found.Start, document.Text(found.Span))
+	}
+	// Output:
+	// --color-*: initial
+	// --color-accent: red
+	// color: red
+	// misplaced-declaration at 60: color: red
+}
+
+func ExampleDocument_Calls() {
 	host := `<template><p class="title">Hi</p></template>
 <style>
 .title { color: v-bind(color); width: calc(1px + v-bind('size.width')); }
@@ -39,21 +85,21 @@ func ExampleSheet_Calls() {
 		Start: strings.Index(host, "<style>") + len("<style>"),
 		End:   strings.Index(host, "</style>"),
 	}
-	sheet := estilo.ParseWithin(host, within, estilo.CSS())
+	document := estilo.ParseWithin(host, within, estilo.CSS())
 
-	for node := range sheet.All() {
+	for node := range document.All() {
 		if node.Kind != estilo.DeclarationNode {
 			continue
 		}
 
-		for call := range sheet.Calls(node.Prelude) {
-			if sheet.Text(call.Name) != "v-bind" {
+		for call := range document.Calls(node.Prelude) {
+			if document.Text(call.Name) != "v-bind" {
 				continue
 			}
 
 			fmt.Printf(
 				"%s at byte %d of the host\n",
-				sheet.Text(call.Arguments),
+				document.Text(call.Arguments),
 				call.Arguments.Start,
 			)
 		}
@@ -63,7 +109,7 @@ func ExampleSheet_Calls() {
 	// size.width at byte 110 of the host
 }
 
-func ExampleSheet_Classes() {
+func ExampleDocument_Classes() {
 	host := `<template><p :class="$style.title">Hi</p></template>
 <style module>
 .title { color: red }
@@ -73,10 +119,10 @@ func ExampleSheet_Classes() {
 		Start: strings.Index(host, "<style module>") + len("<style module>"),
 		End:   strings.Index(host, "</style>"),
 	}
-	sheet := estilo.ParseWithin(host, within, estilo.CSS())
+	document := estilo.ParseWithin(host, within, estilo.CSS())
 
-	for name := range sheet.Classes("global") {
-		fmt.Printf("%s at byte %d of the host\n", estilo.Unescape(sheet.Text(name)), name.Start)
+	for name := range document.Classes("global") {
+		fmt.Printf("%s at byte %d of the host\n", estilo.Unescape(document.Text(name)), name.Start)
 	}
 	// Output:
 	// title at byte 69 of the host
@@ -84,20 +130,20 @@ func ExampleSheet_Classes() {
 	// 1st at byte 112 of the host
 }
 
-func ExampleSheet_Normalized() {
-	sheet := estilo.Parse(`:root {
+func ExampleDocument_Normalized() {
+	document := estilo.Parse(`:root {
   --font: "Inter",  /* default */ sans-serif;
   font-family: "Inter",  /* default */
     sans-serif;
 }`, estilo.CSS())
 
-	for node := range sheet.All() {
+	for node := range document.All() {
 		if node.Kind != estilo.DeclarationNode {
 			continue
 		}
 
-		fmt.Printf("%s: %s\n", sheet.Text(node.Name), sheet.Normalized(node.Span))
-		fmt.Printf("%s value: %s\n", sheet.Text(node.Name), sheet.PreludeText(node))
+		fmt.Printf("%s: %s\n", document.Text(node.Name), document.Normalized(node.Span))
+		fmt.Printf("%s value: %s\n", document.Text(node.Name), document.PreludeText(node))
 	}
 	// Output:
 	// --font: --font: "Inter", sans-serif;

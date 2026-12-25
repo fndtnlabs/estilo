@@ -2,11 +2,24 @@ package estilo
 
 import (
 	"bytes"
+	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
-const keyframesName = "@keyframes"
+const (
+	keyframesName = "@keyframes"
+	utilityText   = `(?:[a-zA-Z_-]|[0-9]+(?:\.[0-9]+)*)*`
+)
+
+var (
+	staticUtility = regexp.MustCompile(
+		`^-?[a-z]` + utilityText + `(?:/` + utilityText + `)?(?:[0-9][.%])?$`,
+	)
+	functionalUtility = regexp.MustCompile(`^-?[a-z][a-zA-Z0-9_-]*-\*$`)
+	variantName       = regexp.MustCompile(`^@?[a-z0-9](?:[a-zA-Z0-9_-]*[a-zA-Z0-9])?$`)
+)
 
 // Tailwind returns a new dialect of Tailwind CSS 4.3.5, which reads declarations at the top level
 // and checks the Tailwind at-rules.
@@ -15,36 +28,40 @@ func Tailwind() *Dialect {
 		TopLevelDeclarations: true,
 		TopLevelSemicolons:   true,
 		WildcardProperties:   true,
-		atRules:              tailwindAtRule,
-		grammar:              checkTailwind,
+		rules: presetRules{
+			atRules: tailwindAtRules(CSS().rules.atRules),
+			grammar: checkTailwind,
+		},
 	}
 }
 
-func tailwindAtRule(name string) atRule {
-	switch name {
-	case importName, "reference":
-		return atRule{}
-	case "utility":
-		return atRule{block: blockRequired, placement: placedAtTopLevel}
-	case "custom-variant", "source", "config":
-		return atRule{placement: placedAtTopLevel}
-	case "plugin":
-		return atRule{contents: contentsDeclarations, placement: placedAtTopLevel}
-	case "apply":
-		return atRule{inDeclarations: true}
-	case "keyframes":
-		keyframes := cssAtRule(name)
-		keyframes.placement = placedAnywhere
+func tailwindAtRules(css func(name string) atRule) func(name string) atRule {
+	return func(name string) atRule {
+		switch name {
+		case importName, "reference":
+			return atRule{}
+		case "utility":
+			return atRule{block: blockRequired, placement: placedAtTopLevel}
+		case "custom-variant", "source", "config":
+			return atRule{placement: placedAtTopLevel}
+		case "plugin":
+			return atRule{contents: contentsDeclarations, placement: placedAtTopLevel}
+		case "apply":
+			return atRule{inDeclarations: true}
+		case "keyframes":
+			keyframes := css(name)
+			keyframes.placement = placedAnywhere
 
-		return keyframes
-	default:
-		return cssAtRule(name)
+			return keyframes
+		default:
+			return css(name)
+		}
 	}
 }
 
 type tailwindChecker struct {
-	sheet  *Sheet
-	errors []Error
+	document *Document
+	errors   []Error
 }
 
 type tailwindContext struct {
@@ -54,9 +71,9 @@ type tailwindContext struct {
 	inKeyframes bool
 }
 
-func checkTailwind(sheet *Sheet) []Error {
-	check := &tailwindChecker{sheet: sheet}
-	check.nodes(sheet.Nodes, tailwindContext{topLevel: true})
+func checkTailwind(document *Document) []Error {
+	check := &tailwindChecker{document: document}
+	check.nodes(document.Roots, tailwindContext{topLevel: true})
 
 	return check.errors
 }
@@ -89,25 +106,34 @@ func (c *tailwindChecker) atRule(node *Node, around tailwindContext) {
 		return
 	}
 
-	switch name {
-	case "@utility":
-		c.utility(node, around)
-	case "@theme":
-		c.theme(node)
-	case "@source", "@config":
-		c.sourceOrConfig(node)
-	case "@apply":
-		c.apply(node, around)
-	case keyframesName:
-		c.keyframes(node, around)
-	default:
-	}
+	c.checkAtRule(node, name, around)
 
 	c.nodes(node.Children, tailwindContext{
 		parent:      name,
 		inStyleRule: around.inStyleRule,
 		inKeyframes: around.inKeyframes || name == keyframesName,
 	})
+}
+
+func (c *tailwindChecker) checkAtRule(node *Node, name string, around tailwindContext) {
+	switch name {
+	case "@utility":
+		c.utility(node, around)
+	case "@theme":
+		c.theme(node)
+	case "@source":
+		c.sourceOrConfig(node)
+		c.source(node, around)
+	case "@config":
+		c.sourceOrConfig(node)
+	case "@plugin":
+		c.plugin(node, around)
+	case "@apply":
+		c.apply(node, around)
+	case keyframesName:
+		c.keyframes(node, around)
+	default:
+	}
 }
 
 func (c *tailwindChecker) isCustomVariant(node *Node, name string) bool {
@@ -122,7 +148,12 @@ func (c *tailwindChecker) isCustomVariant(node *Node, name string) bool {
 }
 
 func (c *tailwindChecker) customVariant(node *Node) {
-	body, selector := hasContents(node), c.hasSelector(node)
+	name, selector := c.customVariantParts(node)
+	body := hasContents(node)
+
+	if !variantName.MatchString(name) {
+		c.report(node, ErrInvalidPrelude)
+	}
 
 	if body && selector {
 		c.report(node, ErrUnexpectedBlock)
@@ -174,10 +205,46 @@ func (c *tailwindChecker) sourceOrConfig(node *Node) {
 	}
 }
 
+func (c *tailwindChecker) source(node *Node, around tailwindContext) {
+	path := strings.TrimPrefix(c.params(node, true), "not ")
+
+	if inline, ok := strings.CutPrefix(path, "inline("); ok {
+		path = strings.TrimFunc(inline[:max(len(inline), 1)-1], isJSWhitespace)
+	}
+
+	if around.topLevel && !isQuoted(path) {
+		c.report(node, ErrInvalidPrelude)
+	}
+}
+
+func isQuoted(path string) bool {
+	return path != "" && (path[0] == '"' || path[0] == '\'') && path[len(path)-1] == path[0]
+}
+
+func (c *tailwindChecker) plugin(node *Node, around tailwindContext) {
+	if around.topLevel && utf8.RuneCountInString(c.params(node, true)) <= len(`""`) {
+		c.report(node, ErrInvalidPrelude)
+	}
+}
+
 func (c *tailwindChecker) utility(node *Node, around tailwindContext) {
-	if around.topLevel && node.Block != nil && !hasContents(node) {
+	if !around.topLevel {
+		return
+	}
+
+	if node.Block != nil && !hasContents(node) {
 		c.report(node, ErrMissingBlock)
 	}
+
+	if !isUtilityName(Unescape(c.params(node, true))) {
+		c.report(node, ErrInvalidPrelude)
+	}
+}
+
+func isUtilityName(name string) bool {
+	return functionalUtility.MatchString(name) || staticUtility.MatchString(name) &&
+		!strings.HasSuffix(name, "/") &&
+		(!strings.HasSuffix(name, "-") || strings.ContainsAny(name, "./"))
 }
 
 func (c *tailwindChecker) keyframes(node *Node, around tailwindContext) {
@@ -216,37 +283,37 @@ func (c *tailwindChecker) apply(node *Node, around tailwindContext) {
 	}
 }
 
-func (c *tailwindChecker) hasSelector(node *Node) bool {
+func (c *tailwindChecker) customVariantParts(node *Node) (string, bool) {
 	params := c.params(node, true)
 
 	separator := topLevelSpace(params)
 	if separator < 0 {
-		return false
+		return params, false
 	}
 
 	selector := params[separator+1:]
 
-	return selector != "" && selector[0] != ' '
+	return params[:separator], selector != "" && selector[0] != ' '
 }
 
 func topLevelSpace(params string) int {
 	closers := []byte{}
 
 	for index := 0; index < len(params); index++ {
-		char := params[index]
-		if len(closers) == 0 && char == ' ' {
+		character := params[index]
+		if len(closers) == 0 && character == ' ' {
 			return index
 		}
 
-		switch char {
+		switch character {
 		case '\\':
 			index++
 		case '"', '\'':
 			index = closingQuote(params, index)
 		case '(', '[', '{':
-			closers = append(closers, closingBracket(char))
+			closers = append(closers, closingBracket(character))
 		case ')', ']', '}':
-			closers, _ = bytes.CutSuffix(closers, []byte{char})
+			closers, _ = bytes.CutSuffix(closers, []byte{character})
 		default:
 		}
 	}
@@ -286,12 +353,12 @@ func (c *tailwindChecker) params(node *Node, collapse bool) string {
 	var params strings.Builder
 
 	for _, token := range node.Prelude {
-		text := c.sheet.Source[token.Start:token.End]
+		text := c.document.Source[token.Start:token.End]
 
 		switch {
 		case token.Kind == CommentToken:
 		case token.Kind == WhitespaceToken && collapse:
-			collapseWhitespace(&params, text, c.sheet.Source[token.End:])
+			collapseWhitespace(&params, text, c.document.Source[token.End:])
 		default:
 			params.WriteString(text)
 		}
@@ -307,18 +374,18 @@ func collapseWhitespace(params *strings.Builder, text, after string) {
 			next = text[index+1:]
 		}
 
-		char := text[index]
-		if isCollapsible(char) && startsWithCollapsible(next) {
+		character := text[index]
+		if isCollapsible(character) && startsWithCollapsible(next) {
 			continue
 		}
 
-		if char == '\n' {
+		if character == '\n' {
 			writeLineBreak(params)
 
 			continue
 		}
 
-		params.WriteByte(char)
+		params.WriteByte(character)
 	}
 }
 
@@ -333,8 +400,8 @@ func startsWithCollapsible(text string) bool {
 	return text != "" && isCollapsible(text[0]) || strings.HasPrefix(text, "\r\n")
 }
 
-func isCollapsible(char byte) bool {
-	return char == ' ' || char == '\t' || char == '\n'
+func isCollapsible(character byte) bool {
+	return character == ' ' || character == '\t' || character == '\n'
 }
 
 func hasContents(node *Node) bool {
@@ -348,11 +415,11 @@ func hasContents(node *Node) bool {
 }
 
 func (c *tailwindChecker) name(node *Node) string {
-	return c.sheet.Source[node.Name.Start:node.Name.End]
+	return c.document.Source[node.Name.Start:node.Name.End]
 }
 
-func isJSWhitespace(char rune) bool {
-	return char == byteOrderMark || char != '\u0085' && unicode.IsSpace(char)
+func isJSWhitespace(character rune) bool {
+	return character == byteOrderMark || character != '\u0085' && unicode.IsSpace(character)
 }
 
 func (c *tailwindChecker) report(node *Node, code ErrorCode) {

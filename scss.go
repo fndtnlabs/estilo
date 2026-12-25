@@ -13,12 +13,19 @@ func SCSS() *Dialect {
 		Flags:              []string{"important", defaultFlag, "global"},
 		NestedProperties:   true,
 		PropertyHacks:      true,
-		atRules:            scssAtRule,
-		grammar:            checkSCSS,
+		rules: presetRules{
+			atRules:        scssAtRule,
+			grammar:        checkSCSS,
+			rawCustomNames: true,
+		},
 	}
 }
 
 func scssAtRule(name string) atRule {
+	if name == "charset" {
+		return atRule{plainStrings: true}
+	}
+
 	switch unescaped := Unescape(name); unescaped {
 	case "use", "forward":
 		return atRule{
@@ -27,8 +34,6 @@ func scssAtRule(name string) atRule {
 			order:        orderLeading,
 			plainStrings: true,
 		}
-	case "charset":
-		return atRule{plainStrings: true}
 	case importName, "return", "debug", "warn", "error", "extend":
 		return atRule{
 			block:        blockForbidden,
@@ -44,7 +49,7 @@ func scssAtRule(name string) atRule {
 	case "if", "else", "each", "for", "while", "media", supportsName, "-moz-document":
 		return atRule{block: blockRequired, contents: contentsInherited, order: orderOrdinary}
 	default:
-		if equalFoldASCII(unescaped, "function") {
+		if asciiEqualFold(unescaped, "function") {
 			return atRule{order: orderOrdinary, rawDeclarations: []string{"result"}}
 		}
 

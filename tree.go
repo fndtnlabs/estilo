@@ -2,7 +2,13 @@ package estilo
 
 import "iter"
 
-// NodeKind is the kind of a Node.
+// Span is the half-open range [Start, End) of byte offsets into the parsed source.
+type Span struct {
+	Start int
+	End   int
+}
+
+// NodeKind is the kind of a [Node].
 type NodeKind uint8
 
 const (
@@ -41,7 +47,7 @@ type Node struct {
 	// Name is the at-keyword of an at-rule or the property of a declaration, empty otherwise.
 	Name Span
 	// Prelude is the selector, the at-rule prelude or the value without its flags, trimmed of
-	// whitespace and comments. It is a subslice of Sheet.Tokens.
+	// whitespace and comments. It is a subslice of Document.Tokens.
 	Prelude []Token
 	// Flags holds each flag after a value, such as !important.
 	Flags []Span
@@ -51,24 +57,26 @@ type Node struct {
 	Children []Node
 }
 
-// Sheet is the result of Parse and ParseWithin.
-type Sheet struct {
+// Document is the result of [Parse] and [ParseWithin].
+type Document struct {
 	// Source is the text passed to the parser, the parts outside Within included.
 	Source string
 	// Within is the window of Source that was read.
 	Within Span
 	// Tokens covers every byte of Within but a leading U+FEFF, in source order.
 	Tokens []Token
-	// Nodes holds the top-level statements in source order.
-	Nodes []Node
+	// Roots holds the top-level statements in source order.
+	Roots []Node
 	// Errors holds the syntax errors sorted by start.
 	Errors []Error
+
+	rawCustomNames bool
 }
 
-// All yields every node of the sheet in source order, each before its children.
-func (s *Sheet) All() iter.Seq[*Node] {
+// All yields every node of the document in source order, each before its children.
+func (d *Document) All() iter.Seq[*Node] {
 	return func(yield func(*Node) bool) {
-		yieldNodes(s.Nodes, yield)
+		yieldNodes(d.Roots, yield)
 	}
 }
 

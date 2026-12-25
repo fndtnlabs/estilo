@@ -1,12 +1,6 @@
 package estilo
 
-// Span is the half-open range [Start, End) of byte offsets into the parsed source.
-type Span struct {
-	Start int
-	End   int
-}
-
-// TokenKind is the kind of a token.
+// TokenKind is the kind of a [Token].
 type TokenKind uint8
 
 const (

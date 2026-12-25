@@ -30,9 +30,9 @@ rule 155..170 prelude "z" block 158..169
   declaration 159..168 name 159..162 "--a" prelude "#{}"
 comment 171..180
 -- errors --
-invalid-expression 101..102 "}"
-invalid-expression 117..118 "}"
-invalid-expression 132..133 "}"
-invalid-expression 146..147 ";"
-invalid-expression 166..167 "}"
-invalid-expression 171..180 "/* #{b */"
+101..102 invalid-expression "}"
+117..118 invalid-expression "}"
+132..133 invalid-expression "}"
+146..147 invalid-expression ";"
+166..167 invalid-expression "}"
+171..180 invalid-expression "/* #{b */"

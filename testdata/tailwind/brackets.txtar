@@ -14,7 +14,7 @@ rule 0..12 prelude ".a" block 4..11
 rule 13..26 prelude ".b" block 17..26
   declaration 18..26 name 18..19 "c" prelude "[d; }"
 -- errors --
-unmatched-bracket 9..10 "]"
-unclosed-block 16..17 "{"
-unclosed-block 21..22 "["
-unmatched-bracket 25..26 "}"
+9..10 unmatched-bracket "]"
+16..17 unclosed-block "{"
+21..22 unclosed-block "["
+25..26 unmatched-bracket "}"

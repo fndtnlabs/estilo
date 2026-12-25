@@ -1,7 +1,7 @@
 import { join } from "node:path";
 
 const packageDir = Bun.argv[2];
-if (!packageDir) throw new Error("usage: bun convert.ts <extracted @rmenke/css-tokenizer-tests package dir>");
+if (!packageDir) throw new Error("usage: bun generate.ts <extracted @rmenke/css-tokenizer-tests package dir>");
 
 const corpusPrefix = "export const testCorpus = ";
 const source = await Bun.file(join(packageDir, "index.mjs")).text();

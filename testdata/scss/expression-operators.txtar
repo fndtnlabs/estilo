@@ -33,9 +33,9 @@ rule 165..180 prelude "y" block 168..179
 rule 181..197 prelude "c" block 184..196
   declaration 185..195 name 185..186 "d" prelude "e !imp"
 -- errors --
-invalid-expression 114..115 "+"
-invalid-expression 126..127 "*"
-invalid-expression 142..143 "="
-invalid-expression 158..161 "and"
-invalid-expression 174..175 "~"
-invalid-expression 191..194 "imp"
+114..115 invalid-expression "+"
+126..127 invalid-expression "*"
+142..143 invalid-expression "="
+158..161 invalid-expression "and"
+174..175 invalid-expression "~"
+191..194 invalid-expression "imp"

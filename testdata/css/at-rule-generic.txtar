@@ -1,7 +1,8 @@
-An at-rule that no CSS module defines stays generic, a zero AtRule: any prelude, an optional
-block read as any block's contents, and any place whose block admits at-rules. A browser drops it as invalid before it checks where the next
-rule stands, so it takes no part in ordering: the @import after it is valid (css-cascade-5,
-importing style sheets: @import precedes all other valid at-rules and style rules).
+An at-rule that no CSS module defines stays generic, a zero atRule: any prelude, an optional
+block read as any block's contents, and any place whose block admits at-rules. A browser drops it as
+invalid before it checks where the next rule stands, so it takes no part in ordering: the @import
+after it is valid (css-cascade-5, importing style sheets: @import precedes all other valid at-rules
+and style rules).
 -- input --
 @unknown { color: red; a { color: blue } }
 @unknown statement;

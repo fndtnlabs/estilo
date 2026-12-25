@@ -35,9 +35,9 @@ rule 201..223 prelude "b" block 204..222
 rule 224..247 prelude "f" block 227..246
   declaration 228..245 name 228..229 "g" prelude "var(--h, , i)"
 -- errors --
-invalid-expression 130..131 "2"
-invalid-expression 154..158 "$t_u"
-invalid-expression 177..178 ","
-invalid-expression 194..195 ","
-invalid-expression 217..218 "="
-invalid-expression 240..241 ","
+130..131 invalid-expression "2"
+154..158 invalid-expression "$t_u"
+177..178 invalid-expression ","
+194..195 invalid-expression ","
+217..218 invalid-expression "="
+240..241 invalid-expression ","

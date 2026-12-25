@@ -11,4 +11,4 @@ at-rule 0..47 name 0..10 "@namespace" prelude "svg url(http://www.w3.org/2000/sv
 at-rule 48..57 name 48..54 "@layer" prelude "x"
 at-rule 58..108 name 58..68 "@namespace" prelude "html url(http://www.w3.org/1999/xhtml)"
 -- errors --
-misplaced-at-rule 58..108 "@namespace html url(http://www.w3.org/1999/xhtml);"
+58..108 misplaced-at-rule "@namespace html url(http://www.w3.org/1999/xhtml);"

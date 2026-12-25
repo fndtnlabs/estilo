@@ -12,4 +12,4 @@ rule 0..44 prelude "a" block 3..43
     declaration 29..40 name 29..34 "color" prelude "blue"
 at-rule 45..61 name 45..52 "@IMPORT" prelude "\"a.css\""
 -- errors --
-misplaced-at-rule 45..61 "@IMPORT \"a.css\";"
+45..61 misplaced-at-rule "@IMPORT \"a.css\";"

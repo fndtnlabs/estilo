@@ -1,0 +1,15 @@
+Dart Sass reads @charset by its raw text (stylesheet.dart:150), so an escaped one is an unknown
+at-rule: no @use may follow it (732-737) and #{ in its string starts an interpolation. Dart Sass
+compiles the first line and rejects each later one.
+-- input --
+@\63harset "a";
+@use "b";
+@\63harset "c#{";
+-- tree --
+at-rule 0..15 name 0..10 "@\\63harset" prelude "\"a\""
+at-rule 16..25 name 16..20 "@use" prelude "\"b\""
+at-rule 26..44 name 26..36 "@\\63harset" prelude "\"c#{\";\n"
+-- errors --
+16..25 misplaced-at-rule "@use \"b\";"
+39..41 unclosed-interpolation "#{"
+41..43 bad-string "\";"

@@ -23,10 +23,10 @@ type corpusToken struct {
 	End        int             `json:"end"`
 }
 
-func TestTokenizeConformance(t *testing.T) {
+func TestConformanceCSSTokenizer(t *testing.T) {
 	t.Parallel()
 
-	lines := readTestdata(t, "css-tokenizer-tests/cases.jsonl")
+	lines := readTestdata(t, "conformance/csstokenizer/cases.jsonl")
 
 	kinds := map[string]estilo.TokenKind{"comment": estilo.CommentToken}
 	for kind := estilo.WhitespaceToken; kind <= estilo.CloseCurlyToken; kind++ {

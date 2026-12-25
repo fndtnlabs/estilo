@@ -10,31 +10,32 @@ import (
 )
 
 type checker struct {
-	t     testing.TB
-	sheet *estilo.Sheet
+	t        testing.TB
+	document *estilo.Document
 }
 
-func checkSheet(tb testing.TB, sheet *estilo.Sheet) {
+func checkDocument(tb testing.TB, document *estilo.Document) {
 	tb.Helper()
 
-	check := &checker{t: tb, sheet: sheet}
+	check := &checker{t: tb, document: document}
 	if !check.window() {
 		return
 	}
 
 	tokensCover := check.tokens()
 
-	check.nodes(sheet.Nodes, sheet.Within)
+	check.nodes(document.Roots, document.Within)
 	check.errors()
 
-	walked := walk(sheet.Nodes, nil)
+	walked := walk(document.Roots, nil)
 	check.iteration(walked)
+	check.queries(walked)
 
-	if !tokensCover || len(sheet.Errors) > 0 {
+	if !tokensCover || len(document.Errors) > 0 {
 		return
 	}
 
-	check.covered(sheet.Within, sheet.Nodes, []estilo.TokenKind{
+	check.covered(document.Within, document.Roots, []estilo.TokenKind{
 		estilo.WhitespaceToken, estilo.CommentToken, estilo.SemicolonToken, estilo.CDOToken,
 		estilo.CDCToken,
 	})
@@ -50,11 +51,11 @@ func checkSheet(tb testing.TB, sheet *estilo.Sheet) {
 	}
 }
 
-func (check *checker) window() bool {
-	within := check.sheet.Within
-	if within.Start < 0 || within.End > len(check.sheet.Source) || within.Start > within.End {
-		check.t.Errorf("window %v is outside the source of %d bytes", within,
-			len(check.sheet.Source))
+func (c *checker) window() bool {
+	within := c.document.Within
+	if within.Start < 0 || within.End > len(c.document.Source) || within.Start > within.End {
+		c.t.Errorf("window %v is outside the source of %d bytes", within,
+			len(c.document.Source))
 
 		return false
 	}
@@ -62,9 +63,9 @@ func (check *checker) window() bool {
 	return true
 }
 
-func (check *checker) within(what string, span, outer estilo.Span) bool {
+func (c *checker) within(what string, span, outer estilo.Span) bool {
 	if span.Start < outer.Start || span.End > outer.End || span.Start > span.End {
-		check.t.Errorf("%s span %v is outside %v", what, span, outer)
+		c.t.Errorf("%s span %v is outside %v", what, span, outer)
 
 		return false
 	}
@@ -72,42 +73,42 @@ func (check *checker) within(what string, span, outer estilo.Span) bool {
 	return true
 }
 
-func (check *checker) slice(span estilo.Span) string {
-	return check.sheet.Source[span.Start:span.End]
+func (c *checker) slice(span estilo.Span) string {
+	return c.document.Source[span.Start:span.End]
 }
 
-func (check *checker) tokens() bool {
-	within := check.sheet.Within
+func (c *checker) tokens() bool {
+	within := c.document.Within
 	offset := within.Start
 
-	if strings.HasPrefix(check.slice(within), "\uFEFF") {
+	if strings.HasPrefix(c.slice(within), "\uFEFF") {
 		offset += len("\uFEFF")
 	}
 
-	for index, token := range check.sheet.Tokens {
+	for index, token := range c.document.Tokens {
 		if token.Start != offset {
-			check.t.Errorf("token %d %s %v does not start where the one before it ends, at %d",
+			c.t.Errorf("token %d %s %v does not start where the one before it ends, at %d",
 				index, token.Kind, token.Span, offset)
 
 			return false
 		}
 
 		if token.End <= token.Start || token.End > within.End {
-			check.t.Errorf("token %d %s %v is empty or outside the window %v", index, token.Kind,
+			c.t.Errorf("token %d %s %v is empty or outside the window %v", index, token.Kind,
 				token.Span, within)
 
 			return false
 		}
 
 		if token.Kind.String() == "unknown" {
-			check.t.Errorf("token %d %v has unknown kind %d", index, token.Span, token.Kind)
+			c.t.Errorf("token %d %v has unknown kind %d", index, token.Span, token.Kind)
 		}
 
 		offset = token.End
 	}
 
 	if offset != within.End {
-		check.t.Errorf("tokens end at %d, the window %v at %d", offset, within, within.End)
+		c.t.Errorf("tokens end at %d, the window %v at %d", offset, within, within.End)
 
 		return false
 	}
@@ -115,76 +116,76 @@ func (check *checker) tokens() bool {
 	return true
 }
 
-func (check *checker) nodes(nodes []estilo.Node, outer estilo.Span) {
+func (c *checker) nodes(nodes []estilo.Node, outer estilo.Span) {
 	previous := outer.Start
 
 	for index := range nodes {
 		node := &nodes[index]
-		if !check.within(fmt.Sprintf("%s at %d", node.Kind, node.Start), node.Span, outer) {
+		if !c.within(fmt.Sprintf("%s at %d", node.Kind, node.Start), node.Span, outer) {
 			continue
 		}
 
 		if node.Start < previous {
-			check.t.Errorf("%s %v overlaps or precedes the node before it, ending at %d",
+			c.t.Errorf("%s %v overlaps or precedes the node before it, ending at %d",
 				node.Kind, node.Span, previous)
 		}
 
 		previous = node.End
 
-		check.node(node)
+		c.node(node)
 	}
 }
 
-func (check *checker) node(node *estilo.Node) {
+func (c *checker) node(node *estilo.Node) {
 	what := fmt.Sprintf("%s at %d", node.Kind, node.Start)
 
 	if node.Kind.String() == "unknown" {
-		check.t.Errorf("node %v has unknown kind %d", node.Span, node.Kind)
+		c.t.Errorf("node %v has unknown kind %d", node.Span, node.Kind)
 	}
 
-	if !check.name(what, node) {
+	if !c.name(what, node) {
 		return
 	}
 
-	after, valid := check.prelude(what, node)
+	after, valid := c.prelude(what, node)
 	if !valid {
 		return
 	}
 
-	after, valid = check.flags(what, node, after)
+	after, valid = c.flags(what, node, after)
 	if !valid {
 		return
 	}
 
-	check.block(what, node, after)
+	c.block(what, node, after)
 }
 
-func (check *checker) name(what string, node *estilo.Node) bool {
+func (c *checker) name(what string, node *estilo.Node) bool {
 	named := node.Name.Start != node.Name.End
-	if named && !check.within(what+" name", node.Name, node.Span) {
+	if named && !c.within(what+" name", node.Name, node.Span) {
 		return false
 	}
 
 	switch node.Kind {
 	case estilo.AtRuleNode:
-		if !strings.HasPrefix(check.slice(node.Name), "@") {
-			check.t.Errorf("%s has name %q, which is not an at-keyword", what,
-				check.slice(node.Name))
+		if !strings.HasPrefix(c.slice(node.Name), "@") {
+			c.t.Errorf("%s has name %q, which is not an at-keyword", what,
+				c.slice(node.Name))
 		}
 	case estilo.DeclarationNode:
 		if !named {
-			check.t.Errorf("%s has an empty name", what)
+			c.t.Errorf("%s has an empty name", what)
 		}
 	case estilo.RuleNode, estilo.CommentNode:
 		if named {
-			check.t.Errorf("%s has name %q", what, check.slice(node.Name))
+			c.t.Errorf("%s has name %q", what, c.slice(node.Name))
 		}
 	}
 
 	return true
 }
 
-func (check *checker) prelude(what string, node *estilo.Node) (int, bool) {
+func (c *checker) prelude(what string, node *estilo.Node) (int, bool) {
 	after := max(node.Start, node.Name.End)
 	prelude := node.Prelude
 
@@ -193,28 +194,28 @@ func (check *checker) prelude(what string, node *estilo.Node) (int, bool) {
 	}
 
 	if node.Kind == estilo.CommentNode {
-		check.t.Errorf("%s has a prelude", what)
+		c.t.Errorf("%s has a prelude", what)
 	}
 
-	if !isSubslice(prelude, check.sheet.Tokens) {
-		check.t.Errorf("%s has a prelude that is not a subslice of the sheet's tokens", what)
+	if !isSubslice(prelude, c.document.Tokens) {
+		c.t.Errorf("%s has a prelude that is not a subslice of the document's tokens", what)
 
 		return after, false
 	}
 
 	span := estilo.Span{Start: prelude[0].Start, End: prelude[len(prelude)-1].End}
-	if !check.within(what+" prelude", span, node.Span) {
+	if !c.within(what+" prelude", span, node.Span) {
 		return after, false
 	}
 
 	if span.Start < after {
-		check.t.Errorf("%s prelude %v starts before its name ends, at %d", what, span, after)
+		c.t.Errorf("%s prelude %v starts before its name ends, at %d", what, span, after)
 	}
 
 	for _, edge := range []estilo.Token{prelude[0], prelude[len(prelude)-1]} {
 		if edge.Kind == estilo.WhitespaceToken || edge.Kind == estilo.CommentToken ||
 			edge.Kind == estilo.LineCommentToken {
-			check.t.Errorf("%s prelude %q is not trimmed", what, check.slice(span))
+			c.t.Errorf("%s prelude %q is not trimmed", what, c.slice(span))
 		}
 	}
 
@@ -230,23 +231,23 @@ func isSubslice(part, tokens []estilo.Token) bool {
 	return found && index+len(part) <= len(tokens) && &tokens[index] == &part[0]
 }
 
-func (check *checker) flags(what string, node *estilo.Node, after int) (int, bool) {
+func (c *checker) flags(what string, node *estilo.Node, after int) (int, bool) {
 	if len(node.Flags) > 0 && node.Kind == estilo.CommentNode {
-		check.t.Errorf("%s has flags", what)
+		c.t.Errorf("%s has flags", what)
 	}
 
 	for _, flag := range node.Flags {
-		if !check.within(what+" flag", flag, node.Span) {
+		if !c.within(what+" flag", flag, node.Span) {
 			return after, false
 		}
 
 		if flag.Start < after {
-			check.t.Errorf("%s flag %v starts before %d, the end of what precedes it", what, flag,
+			c.t.Errorf("%s flag %v starts before %d, the end of what precedes it", what, flag,
 				after)
 		}
 
-		if !strings.HasPrefix(check.slice(flag), "!") {
-			check.t.Errorf("%s flag %q does not start with !", what, check.slice(flag))
+		if !strings.HasPrefix(c.slice(flag), "!") {
+			c.t.Errorf("%s flag %q does not start with !", what, c.slice(flag))
 		}
 
 		after = flag.End
@@ -255,48 +256,48 @@ func (check *checker) flags(what string, node *estilo.Node, after int) (int, boo
 	return after, true
 }
 
-func (check *checker) block(what string, node *estilo.Node, after int) {
+func (c *checker) block(what string, node *estilo.Node, after int) {
 	if node.Block == nil {
 		if len(node.Children) > 0 {
-			check.t.Errorf("%s has children but no block", what)
+			c.t.Errorf("%s has children but no block", what)
 		}
 
 		return
 	}
 
 	block := *node.Block
-	if !check.within(what+" block", block, node.Span) {
+	if !c.within(what+" block", block, node.Span) {
 		return
 	}
 
 	if node.Kind == estilo.CommentNode {
-		check.t.Errorf("%s has a block", what)
+		c.t.Errorf("%s has a block", what)
 	}
 
-	if block.Start <= after || check.sheet.Source[block.Start-1] != '{' {
-		check.t.Errorf("%s block %v does not follow a { after its prelude and flags, ending at %d",
+	if block.Start <= after || c.document.Source[block.Start-1] != '{' {
+		c.t.Errorf("%s block %v does not follow a { after its prelude and flags, ending at %d",
 			what, block, after)
 	}
 
-	check.nodes(node.Children, block)
+	c.nodes(node.Children, block)
 }
 
-func (check *checker) errors() {
+func (c *checker) errors() {
 	codes := estilo.ErrorCodes()
 
-	for _, found := range check.sheet.Errors {
-		check.within("error "+string(found.Code), found.Span, check.sheet.Within)
+	for _, found := range c.document.Errors {
+		c.within("error "+string(found.Code), found.Span, c.document.Within)
 
 		if !slices.Contains(codes, found.Code) {
-			check.t.Errorf("error %v has code %q, which ErrorCodes does not list", found.Span,
+			c.t.Errorf("error %v has code %q, which ErrorCodes does not list", found.Span,
 				found.Code)
 		}
 	}
 
-	if !slices.IsSortedFunc(check.sheet.Errors, func(left, right estilo.Error) int {
+	if !slices.IsSortedFunc(c.document.Errors, func(left, right estilo.Error) int {
 		return left.Start - right.Start
 	}) {
-		check.t.Errorf("errors are not sorted by start: %v", check.sheet.Errors)
+		c.t.Errorf("errors are not sorted by start: %v", c.document.Errors)
 	}
 }
 
@@ -309,25 +310,48 @@ func walk(nodes []estilo.Node, walked []*estilo.Node) []*estilo.Node {
 	return walked
 }
 
-func (check *checker) iteration(walked []*estilo.Node) {
-	iterated := slices.Collect(check.sheet.All())
+func (c *checker) iteration(walked []*estilo.Node) {
+	iterated := slices.Collect(c.document.All())
 	if !slices.Equal(iterated, walked) {
-		check.t.Errorf("All yields %d nodes, the tree holds %d", len(iterated), len(walked))
+		c.t.Errorf("All yields %d nodes, the tree holds %d", len(iterated), len(walked))
 	}
 
 	if !slices.IsSortedFunc(iterated, func(left, right *estilo.Node) int {
 		return left.Start - right.Start
 	}) {
-		check.t.Error("All does not yield nodes in source order")
+		c.t.Error("All does not yield nodes in source order")
 	}
 }
 
-func (check *checker) covered(
+func (c *checker) queries(walked []*estilo.Node) {
+	for _, node := range walked {
+		c.document.PreludeText(node)
+		c.document.Normalized(node.Span)
+
+		for call := range c.document.Calls(node.Prelude) {
+			what := fmt.Sprintf("call at %d", call.Start)
+			prelude := estilo.Span{
+				Start: node.Prelude[0].Start,
+				End:   node.Prelude[len(node.Prelude)-1].End,
+			}
+
+			c.within(what, call.Span, prelude)
+			c.within(what+" name", call.Name, call.Span)
+			c.within(what+" arguments", call.Arguments, call.Span)
+		}
+	}
+
+	for class := range c.document.Classes() {
+		c.within("class", class, c.document.Within)
+	}
+}
+
+func (c *checker) covered(
 	container estilo.Span,
 	children []estilo.Node,
 	exempt []estilo.TokenKind,
 ) {
-	tokens := check.sheet.Tokens
+	tokens := c.document.Tokens
 
 	index, _ := slices.BinarySearchFunc(tokens, container.Start,
 		func(token estilo.Token, start int) int {
@@ -350,8 +374,8 @@ func (check *checker) covered(
 			continue
 		}
 
-		check.t.Errorf("%s token %v %q of %v is in no node, and the sheet has no error",
-			token.Kind, token.Span, check.slice(token.Span), container)
+		c.t.Errorf("%s token %v %q of %v is in no node, and the document has no error",
+			token.Kind, token.Span, c.slice(token.Span), container)
 
 		return
 	}

@@ -32,7 +32,7 @@ at-rule 117..134 name 117..121 "@use" prelude "\"sass:list\""
 rule 135..157 prelude "h" block 138..156
   at-rule 139..155 name 139..143 "@use" prelude "\"sass:map\""
 -- errors --
-misplaced-at-rule 75..93 "@use \"sass:color\";"
-misplaced-at-rule 98..111 "@forward \"f\";"
-misplaced-at-rule 117..134 "@use \"sass:list\";"
-misplaced-at-rule 139..155 "@use \"sass:map\";"
+75..93 misplaced-at-rule "@use \"sass:color\";"
+98..111 misplaced-at-rule "@forward \"f\";"
+117..134 misplaced-at-rule "@use \"sass:list\";"
+139..155 misplaced-at-rule "@use \"sass:map\";"

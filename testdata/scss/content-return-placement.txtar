@@ -29,7 +29,7 @@ rule 164..180 prelude "i" block 167..179
 at-rule 181..205 name 181..187 "@mixin" prelude "j" block 191..204
   at-rule 192..203 name 192..200 "@content" block 202..202
 -- errors --
-misplaced-at-rule 128..137 "@content;"
-misplaced-at-rule 151..161 "@return 1;"
-misplaced-at-rule 168..178 "@return 2;"
-unexpected-block 192..203 "@content {}"
+128..137 misplaced-at-rule "@content;"
+151..161 misplaced-at-rule "@return 1;"
+168..178 misplaced-at-rule "@return 2;"
+192..203 unexpected-block "@content {}"

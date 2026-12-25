@@ -324,12 +324,12 @@ func (p *scssParser) importModifier() bool {
 		return true
 	}
 
-	name := strings.ToLower(found.plain)
+	name := Unescape(found.plain)
 
-	if name != andWord && p.adjacentKind(p.pos, OpenParenToken) {
+	if !asciiEqualFold(name, andWord) && p.adjacentKind(p.pos, OpenParenToken) {
 		p.pos++
 
-		if name == supportsName {
+		if asciiEqualFold(name, supportsName) {
 			p.importSupports()
 		} else {
 			p.rawValue(rawOptions{semicolons: true})

@@ -12,11 +12,11 @@ const (
 // CSS returns a new dialect of current CSS: the CSS Syntax Level 3 Editor's Draft with nesting,
 // checking the at-rules of the CSS modules.
 func CSS() *Dialect {
-	return &Dialect{atRules: cssAtRule, grammar: checkCharsets}
+	return &Dialect{rules: presetRules{atRules: cssAtRule, grammar: checkCharsets}}
 }
 
 func cssAtRule(name string) atRule {
-	switch strings.Map(asciiLower, Unescape(name)) {
+	switch asciiLower(Unescape(name)) {
 	case "charset":
 		return atRule{block: blockForbidden, placement: placedFirst}
 	case importName:
@@ -84,19 +84,19 @@ func cssAtRule(name string) atRule {
 	}
 }
 
-func checkCharsets(sheet *Sheet) []Error {
+func checkCharsets(document *Document) []Error {
 	var errors []Error
 
-	for node := range sheet.All() {
+	for node := range document.All() {
 		if node.Kind != AtRuleNode || node.Block != nil ||
-			!equalFoldASCII(
-				Unescape(sheet.Source[node.Name.Start+len("@"):node.Name.End]),
+			!asciiEqualFold(
+				Unescape(document.Source[node.Name.Start+len("@"):node.Name.End]),
 				"charset",
 			) {
 			continue
 		}
 
-		if !isEncodingDeclaration(sheet.Text(node.Span), node.End-sheet.Within.Start) {
+		if !isEncodingDeclaration(document.Text(node.Span), node.End-document.Within.Start) {
 			errors = append(errors, Error{Span: node.Span, Code: ErrInvalidRule})
 		}
 	}

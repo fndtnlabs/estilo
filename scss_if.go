@@ -255,7 +255,7 @@ func (p *scssParser) arbitrarySubstitution() (condition, bool) {
 	}
 
 	if p.kind(index) != IdentToken || !p.adjacentKind(index+1, OpenParenToken) ||
-		!isSubstitution(strings.ToLower(p.text(index))) {
+		!strings.HasPrefix(p.text(index), "--") && !isSubstitution(Unescape(p.text(index))) {
 		return condition{}, false
 	}
 
@@ -277,7 +277,7 @@ func (p *scssParser) ifGroup() condition {
 		p.expect(CloseParenToken)
 
 		return condition{sass: inner.sass}
-	case p.kind(index) == IdentToken && p.text(index) == "sass":
+	case p.kind(index) == IdentToken && Unescape(p.text(index)) == "sass":
 		p.pos++
 
 		if p.kind(p.pos) != OpenParenToken {
@@ -309,8 +309,8 @@ func (p *scssParser) ifFunctionGroup() condition {
 		return condition{substitution: true}
 	}
 
-	lower := strings.ToLower(found.plain)
-	if !paren || isBooleanWord(lower) {
+	name := Unescape(found.plain)
+	if !paren || isBooleanWord(name) {
 		p.fail(ErrInvalidExpression, max(start, p.pos-1))
 
 		return condition{}
@@ -318,13 +318,15 @@ func (p *scssParser) ifFunctionGroup() condition {
 
 	p.rawArguments(rawOptions{semicolons: true})
 
-	return condition{substitution: isSubstitution(lower)}
+	return condition{substitution: strings.HasPrefix(name, "--") || isSubstitution(name)}
 }
 
-func isBooleanWord(lower string) bool {
-	return lower == andWord || lower == orWord || lower == notWord
+func isBooleanWord(name string) bool {
+	return asciiEqualFold(name, andWord) || asciiEqualFold(name, orWord) ||
+		asciiEqualFold(name, notWord)
 }
 
-func isSubstitution(lower string) bool {
-	return lower == "if" || lower == varWord || lower == "attr" || strings.HasPrefix(lower, "--")
+func isSubstitution(name string) bool {
+	return asciiEqualFold(name, "if") || asciiEqualFold(name, varWord) ||
+		asciiEqualFold(name, "attr")
 }

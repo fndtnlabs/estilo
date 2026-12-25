@@ -14,7 +14,7 @@ const (
 )
 
 type scssChecker struct {
-	sheet      *Sheet
+	document   *Document
 	errors     []Error
 	lowestEnds []int
 	scratch    []Token
@@ -118,7 +118,7 @@ func (c *scssChecker) finish(parser *scssParser) {
 }
 
 func (c *scssChecker) reportedWithin(within Span) bool {
-	errors := c.sheet.Errors
+	errors := c.document.Errors
 	if c.lowestEnds == nil {
 		c.lowestEnds = make([]int, len(errors)+1)
 		c.lowestEnds[len(errors)] = math.MaxInt
@@ -140,7 +140,7 @@ func (c *scssChecker) reportedWithin(within Span) bool {
 }
 
 func (c *scssChecker) index(offset int) int {
-	tokens := c.sheet.Tokens
+	tokens := c.document.Tokens
 
 	return sort.Search(len(tokens), func(index int) bool { return tokens[index].Start >= offset })
 }
@@ -148,12 +148,12 @@ func (c *scssChecker) index(offset int) int {
 func (c *scssChecker) parser(tokens tokenRange, fallback Span) *scssParser {
 	c.scratch = appendSplitFunctions(
 		c.scratch[:0],
-		c.sheet.Tokens[tokens.from:max(tokens.from, tokens.to)],
+		c.document.Tokens[tokens.from:max(tokens.from, tokens.to)],
 	)
 	clear(c.ifCalls)
 	c.region = scssParser{
 		check:    c,
-		source:   c.sheet.Source,
+		source:   c.document.Source,
 		tokens:   c.scratch,
 		fallback: fallback,
 	}
@@ -180,7 +180,7 @@ func appendSplitFunctions(dst, tokens []Token) []Token {
 }
 
 func (c *scssChecker) name(node *Node) string {
-	return c.sheet.Source[node.Name.Start:node.Name.End]
+	return c.document.Source[node.Name.Start:node.Name.End]
 }
 
 func (c *scssChecker) ruleName(node *Node) string {
@@ -208,8 +208,8 @@ func (c *scssChecker) prelude(node *Node) tokenRange {
 
 func (c *scssChecker) statementEnd(node *Node) int {
 	end := c.index(node.End)
-	if end > 0 && c.sheet.Tokens[end-1].Kind == SemicolonToken &&
-		c.sheet.Tokens[end-1].End == node.End {
+	if end > 0 && c.document.Tokens[end-1].Kind == SemicolonToken &&
+		c.document.Tokens[end-1].End == node.End {
 		end--
 	}
 
@@ -218,7 +218,7 @@ func (c *scssChecker) statementEnd(node *Node) int {
 
 func (c *scssChecker) value(node *Node) tokenRange {
 	from := c.index(node.Name.End)
-	for from < len(c.sheet.Tokens) && c.sheet.Tokens[from].Kind != ColonToken {
+	for from < len(c.document.Tokens) && c.document.Tokens[from].Kind != ColonToken {
 		from++
 	}
 

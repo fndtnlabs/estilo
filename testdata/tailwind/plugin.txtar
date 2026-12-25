@@ -25,7 +25,7 @@ rule 162..181 prelude ".a" block 166..180
 at-rule 182..210 name 182..189 "@plugin" prelude "\"w\"" block 195..209
   at-rule 196..208 name 196..202 "@apply" prelude "flex"
 -- errors --
-misplaced-rule 105..121 "a { color: red }"
-misplaced-at-rule 138..159 "@media print { a: b }"
-misplaced-at-rule 167..179 "@plugin \"z\";"
-misplaced-at-rule 196..208 "@apply flex;"
+105..121 misplaced-rule "a { color: red }"
+138..159 misplaced-at-rule "@media print { a: b }"
+167..179 misplaced-at-rule "@plugin \"z\";"
+196..208 misplaced-at-rule "@apply flex;"

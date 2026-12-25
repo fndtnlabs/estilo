@@ -19,28 +19,6 @@ const (
 
 var update = flag.Bool("update", false, "rewrite the goldens and divergences.txt from the output")
 
-func dialects() map[string]func() *estilo.Dialect {
-	return map[string]func() *estilo.Dialect{
-		"css":      estilo.CSS,
-		"scss":     estilo.SCSS,
-		"tailwind": estilo.Tailwind,
-		"zero": func() *estilo.Dialect {
-			return &estilo.Dialect{}
-		},
-	}
-}
-
-func dialectOf(tb testing.TB, path string) *estilo.Dialect {
-	tb.Helper()
-
-	dialect, ok := dialects()[filepath.Base(filepath.Dir(path))]
-	if !ok {
-		tb.Fatalf("%s is in no dialect directory", path)
-	}
-
-	return dialect()
-}
-
 type golden struct {
 	comment  string
 	sections map[string]string
@@ -94,26 +72,26 @@ func sectionName(line string) (string, bool) {
 	return strings.TrimSpace(trimmed[len("-- ") : len(trimmed)-len(" --")]), true
 }
 
-func (file *golden) format() string {
+func (g *golden) format() string {
 	var result strings.Builder
 
-	result.WriteString(file.comment)
+	result.WriteString(g.comment)
 
-	for _, name := range file.order {
-		fmt.Fprintf(&result, "-- %s --\n%s", name, file.sections[name])
+	for _, name := range g.order {
+		fmt.Fprintf(&result, "-- %s --\n%s", name, g.sections[name])
 	}
 
 	return result.String()
 }
 
-func (file *golden) input(tb testing.TB) string {
+func (g *golden) input(tb testing.TB) string {
 	tb.Helper()
 
-	if input, ok := file.sections[inputWithoutNewline]; ok {
+	if input, ok := g.sections[inputWithoutNewline]; ok {
 		return strings.TrimSuffix(input, "\n")
 	}
 
-	input, ok := file.sections[inputSection]
+	input, ok := g.sections[inputSection]
 	if !ok {
 		tb.Fatalf("golden has no %q or %q section", inputSection, inputWithoutNewline)
 	}
@@ -121,12 +99,12 @@ func (file *golden) input(tb testing.TB) string {
 	return input
 }
 
-func (file *golden) set(name, text string) {
-	if _, ok := file.sections[name]; !ok {
-		file.order = append(file.order, name)
+func (g *golden) set(name, text string) {
+	if _, ok := g.sections[name]; !ok {
+		g.order = append(g.order, name)
 	}
 
-	file.sections[name] = text
+	g.sections[name] = text
 }
 
 func goldenPaths(tb testing.TB) []string {
@@ -188,95 +166,57 @@ func TestGoldens(t *testing.T) {
 		t.Run(strings.TrimSuffix(path, ".txtar"), func(t *testing.T) {
 			t.Parallel()
 
-			file := readGolden(t, path)
-			sheet := estilo.Parse(file.input(t), dialectOf(t, path))
-			checkSheet(t, sheet)
-
-			tree, errors := outline(sheet), errorList(sheet)
-
-			if *update {
-				file.set("tree", tree)
-				file.set("errors", errors)
-
-				writeTestdata(t, path, file.format())
-
-				return
-			}
-
-			if tree != file.sections["tree"] {
-				t.Errorf("tree differs\n--- want\n%s--- got\n%s", file.sections["tree"], tree)
-			}
-
-			if errors != file.sections["errors"] {
-				t.Errorf("errors differ\n--- want\n%s--- got\n%s", file.sections["errors"], errors)
-			}
+			checkGolden(t, path)
 		})
 	}
 }
 
-func outline(sheet *estilo.Sheet) string {
-	var result strings.Builder
+func checkGolden(t *testing.T, path string) {
+	t.Helper()
 
-	writeNodes(&result, sheet.Source, sheet.Nodes, 0)
-
-	return result.String()
-}
-
-func writeNodes(result *strings.Builder, source string, nodes []estilo.Node, depth int) {
-	for index := range nodes {
-		writeNode(result, source, &nodes[index], depth)
-	}
-}
-
-func writeNode(result *strings.Builder, source string, node *estilo.Node, depth int) {
-	fmt.Fprintf(result, "%s%s %s", strings.Repeat("  ", depth), node.Kind, spanOf(node.Span))
-
-	if node.Name.Start != node.Name.End {
-		fmt.Fprintf(result, " name %s %s", spanOf(node.Name), quoted(source, node.Name))
+	preset, ok := dialects()[filepath.Base(filepath.Dir(path))]
+	if !ok {
+		t.Fatalf("%s is in no dialect directory", path)
 	}
 
-	if len(node.Prelude) > 0 {
-		prelude := estilo.Span{
-			Start: node.Prelude[0].Start,
-			End:   node.Prelude[len(node.Prelude)-1].End,
-		}
-		fmt.Fprintf(result, " prelude %s", quoted(source, prelude))
+	file := readGolden(t, path)
+	document := estilo.Parse(file.input(t), preset())
+	checkDocument(t, document)
+
+	tree, errors := outline(document), errorList(document)
+
+	if *update {
+		file.set("tree", tree)
+		file.set("errors", errors)
+
+		writeTestdata(t, path, file.format())
+
+		return
 	}
 
-	for _, valueFlag := range node.Flags {
-		fmt.Fprintf(result, " flag %s %s", spanOf(valueFlag), quoted(source, valueFlag))
+	if tree != file.sections["tree"] {
+		t.Errorf("tree differs\n--- want\n%s--- got\n%s", file.sections["tree"], tree)
 	}
 
-	if node.Block != nil {
-		fmt.Fprintf(result, " block %s", spanOf(*node.Block))
+	if errors != file.sections["errors"] {
+		t.Errorf("errors differ\n--- want\n%s--- got\n%s", file.sections["errors"], errors)
 	}
-
-	result.WriteString("\n")
-	writeNodes(result, source, node.Children, depth+1)
 }
 
 func spanOf(span estilo.Span) string {
 	return fmt.Sprintf("%d..%d", span.Start, span.End)
 }
 
-func quoted(source string, span estilo.Span) string {
-	if span.Start < 0 || span.End > len(source) || span.Start > span.End {
-		return "out-of-range"
-	}
-
-	return fmt.Sprintf("%q", source[span.Start:span.End])
-}
-
-func errorList(sheet *estilo.Sheet) string {
+func errorList(document *estilo.Document) string {
 	var result strings.Builder
 
-	for _, found := range sheet.Errors {
+	for _, found := range document.Errors {
 		fmt.Fprintf(
 			&result,
-			"%s %s %s\n",
-			found.Code,
+			"%s %s %q\n",
 			spanOf(found.Span),
-			quoted(sheet.Source, found.Span),
+			found.Code,
+			document.Source[found.Start:found.End],
 		)
 	}
 

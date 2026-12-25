@@ -1,7 +1,6 @@
 package estilo
 
 import (
-	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -150,7 +149,7 @@ func isReservedFunction(name string) bool {
 	case "expression", urlWord, andWord, orWord, notWord:
 		return true
 	default:
-		return strings.EqualFold(name, "type") || unvendor(name) == "element"
+		return asciiEqualFold(name, "type") || unvendor(name) == "element"
 	}
 }
 
@@ -256,7 +255,7 @@ func (c *scssChecker) extendRule(node *Node, _ scssContext) {
 	}
 
 	if parser.isDelim(parser.pos, "!") {
-		if !strings.EqualFold(parser.flagName(parser.pos), "optional") {
+		if !asciiEqualFold(parser.flagName(parser.pos), "optional") {
 			parser.failFlag(parser.pos)
 		}
 
@@ -360,20 +359,23 @@ func (p *scssParser) documentFunction() bool {
 		return p.interpolation()
 	case p.kind(index) == URLToken:
 		name, _, _ := strings.Cut(p.text(index), "(")
-		if name != urlWord && name != urlPrefixWord {
+		if name = Unescape(name); name != urlWord && name != urlPrefixWord {
 			return p.fail(ErrInvalidPrelude, index)
 		}
 
 		p.pos++
 
 		return p.embedded(index)
-	case p.adjacentKind(index+1, OpenParenToken) && p.text(index) == "regexp":
+	case !p.adjacentKind(index+1, OpenParenToken):
+		return p.fail(ErrInvalidPrelude, index)
+	}
+
+	switch Unescape(p.text(index)) {
+	case "regexp":
 		p.pos++
 
 		return p.regexpArgument()
-	case p.adjacentKind(index+1, OpenParenToken) && slices.Contains(
-		[]string{urlWord, urlPrefixWord, "domain"}, p.text(index),
-	):
+	case urlWord, urlPrefixWord, "domain":
 		p.pos++
 
 		return p.documentArgument()
@@ -442,15 +444,15 @@ func (p *scssParser) isRawURL(start, end int) bool {
 	start = end - len(text)
 
 	for index := 0; index < len(text); index++ {
-		switch char := text[index]; {
-		case char == '\\':
+		switch character := text[index]; {
+		case character == '\\':
 			index++
 		case strings.HasPrefix(text[index:], "#{"):
 			tokens, _ := p.check.interpolations.tokens(start+index, end)
 			index = tokens[len(tokens)-1].End - start - 1
-		case strings.IndexByte(whitespaceBytes, char) >= 0:
+		case strings.IndexByte(whitespaceBytes, character) >= 0:
 			return strings.TrimLeft(text[index:], whitespaceBytes) == ""
-		case !isURLByte(char):
+		case !isURLByte(character):
 			return false
 		default:
 		}
@@ -459,7 +461,7 @@ func (p *scssParser) isRawURL(start, end int) bool {
 	return true
 }
 
-func isURLByte(char byte) bool {
-	return char == '!' || char == '%' || char == '&' || char == '#' ||
-		'*' <= char && char <= '~' || char >= utf8.RuneSelf
+func isURLByte(character byte) bool {
+	return character == '!' || character == '%' || character == '&' || character == '#' ||
+		'*' <= character && character <= '~' || character >= utf8.RuneSelf
 }

@@ -15,23 +15,23 @@ func TestParseWithinReadsOnlyTheWindow(t *testing.T) {
 		Start: strings.Index(source, "a {"),
 		End:   strings.Index(source, "</style>"),
 	}
-	sheet := estilo.ParseWithin(source, within, nil)
+	document := estilo.ParseWithin(source, within, nil)
 
-	if len(sheet.Errors) > 0 {
-		t.Fatalf("errors %v", sheet.Errors)
+	if len(document.Errors) > 0 {
+		t.Fatalf("errors %v", document.Errors)
 	}
 
-	for _, token := range sheet.Tokens {
+	for _, token := range document.Tokens {
 		if token.Start < within.Start || token.End > within.End {
 			t.Fatalf("token %v is outside the window %v", token.Span, within)
 		}
 	}
 
-	if len(sheet.Nodes) != 1 {
-		t.Fatalf("%d top-level nodes, want 1", len(sheet.Nodes))
+	if len(document.Roots) != 1 {
+		t.Fatalf("%d top-level nodes, want 1", len(document.Roots))
 	}
 
-	rule := sheet.Nodes[0]
+	rule := document.Roots[0]
 	if rule.Span != within || source[rule.Block.Start:rule.Block.End] != " b: c " {
 		t.Errorf("rule %v block %v, want the window %v and the text inside its braces", rule.Span,
 			*rule.Block, within)
@@ -49,16 +49,16 @@ func TestParseWithinEndsAtTheWindow(t *testing.T) {
 
 	source := `a { b: c; d: e }`
 	within := estilo.Span{Start: 0, End: strings.Index(source, ";")}
-	sheet := estilo.ParseWithin(source, within, nil)
+	document := estilo.ParseWithin(source, within, nil)
 
 	want := []estilo.Error{{Span: estilo.Span{Start: 2, End: 3}, Code: estilo.ErrUnclosedBlock}}
-	if len(sheet.Errors) != 1 || sheet.Errors[0] != want[0] {
-		t.Errorf("errors %v, want %v", sheet.Errors, want)
+	if len(document.Errors) != 1 || document.Errors[0] != want[0] {
+		t.Errorf("errors %v, want %v", document.Errors, want)
 	}
 
-	if len(sheet.Nodes) != 1 || sheet.Nodes[0].End != within.End ||
-		sheet.Nodes[0].Children[0].End != within.End {
-		t.Errorf("nodes %v, want a rule and a declaration ending at %d", sheet.Nodes, within.End)
+	if len(document.Roots) != 1 || document.Roots[0].End != within.End ||
+		document.Roots[0].Children[0].End != within.End {
+		t.Errorf("nodes %v, want a rule and a declaration ending at %d", document.Roots, within.End)
 	}
 }
 
@@ -68,16 +68,16 @@ func TestNestingTooDeep(t *testing.T) {
 	const levels = 600
 
 	source := strings.Repeat("a{", levels) + strings.Repeat("}", levels)
-	sheet := estilo.Parse(source, nil)
+	document := estilo.Parse(source, nil)
 
 	deepest := estilo.Span{Start: 2*512 + 1, End: 2*512 + 2}
-	if len(sheet.Errors) != 1 || sheet.Errors[0].Code != estilo.ErrNestingTooDeep ||
-		sheet.Errors[0].Span != deepest {
-		t.Fatalf("errors %v, want one %s at %v", sheet.Errors, estilo.ErrNestingTooDeep, deepest)
+	if len(document.Errors) != 1 || document.Errors[0].Code != estilo.ErrNestingTooDeep ||
+		document.Errors[0].Span != deepest {
+		t.Fatalf("errors %v, want one %s at %v", document.Errors, estilo.ErrNestingTooDeep, deepest)
 	}
 
 	depth := 0
-	for nodes := sheet.Nodes; len(nodes) > 0; nodes = nodes[0].Children {
+	for nodes := document.Roots; len(nodes) > 0; nodes = nodes[0].Children {
 		depth++
 
 		if nodes[0].End != len(source)-depth+1 {
@@ -99,13 +99,13 @@ func TestNestingTooDeepInValues(t *testing.T) {
 	deep := strings.Repeat("f([", levels) + strings.Repeat("])", levels)
 
 	for _, source := range []string{"a { b: " + deep + "; c: d }", "a { b: " + deep + " {} c: d }"} {
-		sheet := estilo.Parse(source, nil)
+		document := estilo.Parse(source, nil)
 
-		if len(sheet.Errors) != 1 || sheet.Errors[0].Code != estilo.ErrNestingTooDeep {
-			t.Fatalf("errors %v, want one %s", sheet.Errors, estilo.ErrNestingTooDeep)
+		if len(document.Errors) != 1 || document.Errors[0].Code != estilo.ErrNestingTooDeep {
+			t.Fatalf("errors %v, want one %s", document.Errors, estilo.ErrNestingTooDeep)
 		}
 
-		if children := sheet.Nodes[0].Children; len(children) != 2 {
+		if children := document.Roots[0].Children; len(children) != 2 {
 			t.Errorf("%d children, want 2", len(children))
 		}
 	}
@@ -121,11 +121,11 @@ func TestNestingTooDeepInInterpolations(t *testing.T) {
 
 	for _, tail := range []string{")", " x)"} {
 		source := "a{b:url(" + deep + tail + "}"
-		sheet := estilo.Parse(source, sass)
+		document := estilo.Parse(source, sass)
 
 		count := 0
 
-		for _, found := range sheet.Errors {
+		for _, found := range document.Errors {
 			if found.Code == estilo.ErrNestingTooDeep {
 				count++
 			}
@@ -144,11 +144,11 @@ func TestDeepInputsDoNotOverflowTheStack(t *testing.T) {
 
 	for _, opener := range []string{"a{", "(", "[", "f(", "{", "a{b:"} {
 		source := strings.Repeat(opener, levels)
-		sheet := estilo.Parse(source, nil)
+		document := estilo.Parse(source, nil)
 
 		count := 0
 
-		for _, found := range sheet.Errors {
+		for _, found := range document.Errors {
 			if found.Code == estilo.ErrNestingTooDeep {
 				count++
 			}

@@ -9,5 +9,5 @@ color: red;
 rule 0..30 prelude "a" block 3..29
   declaration 24..28 name 24..25 "b" prelude "c"
 -- errors --
-invalid-declaration 4..22 "--color-*: initial"
-invalid-rule 31..42 "color: red;"
+4..22 invalid-declaration "--color-*: initial"
+31..42 invalid-rule "color: red;"

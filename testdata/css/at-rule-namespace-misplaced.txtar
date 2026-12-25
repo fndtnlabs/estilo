@@ -13,5 +13,5 @@ at-rule 50..97 name 50..60 "@namespace" prelude "svg url(http://www.w3.org/2000/
 rule 98..154 prelude "a" block 101..153
   at-rule 102..152 name 102..112 "@namespace" prelude "html url(http://www.w3.org/1999/xhtml)"
 -- errors --
-misplaced-at-rule 50..97 "@namespace svg url(http://www.w3.org/2000/svg);"
-misplaced-at-rule 102..152 "@namespace html url(http://www.w3.org/1999/xhtml);"
+50..97 misplaced-at-rule "@namespace svg url(http://www.w3.org/2000/svg);"
+102..152 misplaced-at-rule "@namespace html url(http://www.w3.org/1999/xhtml);"

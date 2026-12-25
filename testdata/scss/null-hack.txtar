@@ -14,5 +14,5 @@ rule 25..40 prelude "d" block 28..39
 rule 41..58 prelude "f" block 44..57
   declaration 45..56 name 45..46 "g" prelude "\\0.f(1)"
 -- errors --
-invalid-expression 34..35 "."
-invalid-expression 50..51 "."
+34..35 invalid-expression "."
+50..51 invalid-expression "."

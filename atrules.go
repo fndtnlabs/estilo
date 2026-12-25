@@ -8,8 +8,9 @@ import (
 const noBar = ordering(math.MaxInt)
 
 type atRuleCheck struct {
-	sheet     *Sheet
+	document  *Document
 	atRules   func(name string) atRule
+	errors    []Error
 	variables bool
 }
 
@@ -23,12 +24,16 @@ type scope struct {
 	inStyleRule  bool
 }
 
-func checkAtRules(sheet *Sheet, dialect *Dialect) {
-	if dialect.atRules == nil || len(sheet.Nodes) == 0 {
-		return
+func checkAtRules(document *Document, dialect *Dialect) []Error {
+	if dialect.rules.atRules == nil || len(document.Roots) == 0 {
+		return nil
 	}
 
-	check := &atRuleCheck{sheet: sheet, atRules: dialect.atRules, variables: dialect.Variables}
+	check := &atRuleCheck{
+		document:  document,
+		atRules:   dialect.rules.atRules,
+		variables: dialect.Variables,
+	}
 	topLevel := scope{
 		declarations: dialect.TopLevelDeclarations,
 		rules:        true,
@@ -37,8 +42,8 @@ func checkAtRules(sheet *Sheet, dialect *Dialect) {
 	}
 	bar := noBar
 
-	for index := range sheet.Nodes {
-		node := &sheet.Nodes[index]
+	for index := range document.Roots {
+		node := &document.Roots[index]
 
 		order := check.node(node, topLevel)
 		if order == unordered {
@@ -51,6 +56,8 @@ func checkAtRules(sheet *Sheet, dialect *Dialect) {
 
 		bar = barAfter(bar, order)
 	}
+
+	return check.errors
 }
 
 func barAfter(bar, order ordering) ordering {
@@ -94,7 +101,7 @@ func (c *atRuleCheck) node(node *Node, around scope) ordering {
 }
 
 func (c *atRuleCheck) atRule(node *Node, around scope) ordering {
-	name := c.sheet.Source[node.Name.Start+len("@") : node.Name.End]
+	name := c.document.Source[node.Name.Start+len("@") : node.Name.End]
 	rule := c.atRules(name)
 
 	misplaced := c.misplaced(node, &rule, around)
@@ -121,7 +128,7 @@ func (c *atRuleCheck) atRule(node *Node, around scope) ordering {
 }
 
 func (c *atRuleCheck) isVariable(node *Node) bool {
-	name := c.sheet.Source[node.Name.Start:node.Name.End]
+	name := c.document.Source[node.Name.Start:node.Name.End]
 
 	return c.variables && (strings.HasPrefix(name, "$") || strings.Contains(name, ".$"))
 }
@@ -149,7 +156,7 @@ func (c *atRuleCheck) misplaced(node *Node, rule *atRule, around scope) bool {
 	case placedAtTopLevel:
 		return !around.topLevel
 	case placedFirst:
-		return node.Start != c.sheet.Tokens[0].Start
+		return node.Start != c.document.Tokens[0].Start
 	case placedAnywhere:
 	}
 
@@ -203,5 +210,5 @@ func (s scope) ruleBlock() scope {
 }
 
 func (c *atRuleCheck) report(node *Node, code ErrorCode) {
-	c.sheet.Errors = append(c.sheet.Errors, Error{Span: node.Span, Code: code})
+	c.errors = append(c.errors, Error{Span: node.Span, Code: code})
 }

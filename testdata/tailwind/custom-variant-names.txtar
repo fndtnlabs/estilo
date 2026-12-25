@@ -1,0 +1,32 @@
+Tailwind throws on a @custom-variant, and on a @variant that stands for one, whose name does not
+match /^@?[a-z0-9][a-zA-Z0-9_-]*(?<![_-])$/ (tailwindcss v4.3.5
+packages/tailwindcss/src/variants.ts:27, index.ts:359); the name is written without escapes.
+-- input --
+@custom-variant dark (&:hover);
+@custom-variant 2xl_a-B (&:hover);
+@custom-variant @dark (&:hover);
+@custom-variant Dark (&:hover);
+@custom-variant dark- (&:hover);
+@custom-variant dark\:a (&:hover);
+@custom-variant (&:hover);
+@custom-variant dark(&:hover) { @slot; }
+@variant dark_ (&:hover);
+-- tree --
+at-rule 0..31 name 0..15 "@custom-variant" prelude "dark (&:hover)"
+at-rule 32..66 name 32..47 "@custom-variant" prelude "2xl_a-B (&:hover)"
+at-rule 67..99 name 67..82 "@custom-variant" prelude "@dark (&:hover)"
+at-rule 100..131 name 100..115 "@custom-variant" prelude "Dark (&:hover)"
+at-rule 132..164 name 132..147 "@custom-variant" prelude "dark- (&:hover)"
+at-rule 165..199 name 165..180 "@custom-variant" prelude "dark\\:a (&:hover)"
+at-rule 200..226 name 200..215 "@custom-variant" prelude "(&:hover)"
+at-rule 227..267 name 227..242 "@custom-variant" prelude "dark(&:hover)" block 258..266
+  at-rule 259..265 name 259..264 "@slot"
+at-rule 268..293 name 268..276 "@variant" prelude "dark_ (&:hover)"
+-- errors --
+100..131 invalid-prelude "@custom-variant Dark (&:hover);"
+132..164 invalid-prelude "@custom-variant dark- (&:hover);"
+165..199 invalid-prelude "@custom-variant dark\\:a (&:hover);"
+200..226 invalid-prelude "@custom-variant (&:hover);"
+200..226 missing-block "@custom-variant (&:hover);"
+227..267 invalid-prelude "@custom-variant dark(&:hover) { @slot; }"
+268..293 invalid-prelude "@variant dark_ (&:hover);"

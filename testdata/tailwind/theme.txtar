@@ -50,9 +50,9 @@ rule 345..386 prelude ".a" block 349..385
     rule 365..382 prelude "to" block 369..381
       declaration 370..380 name 370..375 "color" prelude "red"
 -- errors --
-misplaced-rule 161..178 ".a { color: red }"
-misplaced-declaration 190..201 "color: red;"
-misplaced-at-rule 202..225 "@media print { --a: b }"
-misplaced-declaration 226..237 "\\2d-x: red;"
-misplaced-at-rule 238..272 "@KEYFRAMES k { to { color: red } }"
-misplaced-at-rule 350..384 "@keyframes i { to { color: red } }"
+161..178 misplaced-rule ".a { color: red }"
+190..201 misplaced-declaration "color: red;"
+202..225 misplaced-at-rule "@media print { --a: b }"
+226..237 misplaced-declaration "\\2d-x: red;"
+238..272 misplaced-at-rule "@KEYFRAMES k { to { color: red } }"
+350..384 misplaced-at-rule "@keyframes i { to { color: red } }"

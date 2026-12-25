@@ -18,6 +18,7 @@ const (
 )
 
 type builder struct {
+	document        *Document
 	source          string
 	tokens          []Token
 	dialect         *Dialect
@@ -34,19 +35,20 @@ type builder struct {
 	properties      bool
 }
 
-func build(sheet *Sheet, dialect *Dialect, tooDeep bool) []Error {
+func build(document *Document, dialect *Dialect, tooDeep bool) []Error {
 	treeBuilder := builder{
-		source:  sheet.Source,
-		tokens:  sheet.Tokens,
-		dialect: dialect,
-		scratch: make([]Node, 0, max(len(sheet.Tokens)/tokensPerTopLevel, minimumChunk)),
-		tooDeep: tooDeep,
+		document: document,
+		source:   document.Source,
+		tokens:   document.Tokens,
+		dialect:  dialect,
+		scratch:  make([]Node, 0, max(len(document.Tokens)/tokensPerTopLevel, minimumChunk)),
+		tooDeep:  tooDeep,
 	}
 
 	treeBuilder.consumeTopLevel()
 
 	if len(treeBuilder.scratch) > 0 {
-		sheet.Nodes = slices.Clip(treeBuilder.scratch)
+		document.Roots = slices.Clip(treeBuilder.scratch)
 	}
 
 	return treeBuilder.errors
@@ -271,7 +273,7 @@ func (b *builder) keepValue(node *Node, found *value) {
 }
 
 func (b *builder) isRaw(name Span) bool {
-	return b.isCustomProperty(name) ||
+	return b.document.isCustomProperty(name) ||
 		namesInclude(b.rawDeclarations, b.source[name.Start:name.End])
 }
 
@@ -328,7 +330,7 @@ func (b *builder) consumePropertyName(first int) bool {
 	b.consumeNameRest()
 
 	name := Span{Start: b.tokens[first].Start, End: b.tokens[b.pos-1].End}
-	if b.dialect.WildcardProperties && b.isCustomProperty(name) &&
+	if b.dialect.WildcardProperties && b.document.isCustomProperty(name) &&
 		b.kindAt(b.pos) == DelimToken && b.text(b.pos) == "*" {
 		b.pos++
 	}
@@ -656,11 +658,11 @@ func (b *builder) consumeRulePrelude(stopAtSemicolon bool) (int, bool) {
 }
 
 func (b *builder) atRule(name Span) atRule {
-	if b.dialect.atRules == nil {
+	if b.dialect.rules.atRules == nil {
 		return atRule{}
 	}
 
-	return b.dialect.atRules(b.source[name.Start+len("@") : name.End])
+	return b.dialect.rules.atRules(b.source[name.Start+len("@") : name.End])
 }
 
 func (b *builder) consumeBlock(node *Node, properties bool) {
@@ -844,22 +846,13 @@ func (b *builder) trimmed(start, end int) []Token {
 func (b *builder) looksLikeCustomProperty(start, end int) bool {
 	name := b.nextSignificant(start)
 	if name >= end || b.tokens[name].Kind != IdentToken ||
-		!b.isCustomProperty(b.tokens[name].Span) {
+		!b.document.isCustomProperty(b.tokens[name].Span) {
 		return false
 	}
 
 	colon := b.nextSignificant(name + 1)
 
 	return colon < end && b.tokens[colon].Kind == ColonToken
-}
-
-func (b *builder) isCustomProperty(name Span) bool {
-	text := b.source[name.Start:name.End]
-	if strings.IndexByte(text, '\\') >= 0 {
-		text = Unescape(text)
-	}
-
-	return strings.HasPrefix(text, "--")
 }
 
 func (b *builder) isFlag(index int) bool {
@@ -875,7 +868,7 @@ func (b *builder) isFlag(index int) bool {
 }
 
 func (b *builder) isImportant(index int) bool {
-	return equalFoldASCII(Unescape(b.text(index)), importantFlag)
+	return asciiEqualFold(Unescape(b.text(index)), importantFlag)
 }
 
 func (b *builder) kindAt(index int) TokenKind {

@@ -32,5 +32,5 @@ rule 135..168 prelude "a" block 138..167
 declaration 169..174 name 169..171 "$y" prelude "1"
 comment 175..188
 -- errors --
-invalid-expression 128..129 "}"
-invalid-expression 162..163 "}"
+128..129 invalid-expression "}"
+162..163 invalid-expression "}"

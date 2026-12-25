@@ -31,10 +31,10 @@ at-rule 210..234 name 210..224 "@-moz-document" prelude "URL(l)" block 233..233
 at-rule 235..266 name 235..249 "@-moz-document" prelude "url(m)" block 258..265
   declaration 259..264 name 259..260 "n" prelude "o"
 -- errors --
-invalid-prelude 127..128 "g"
-invalid-prelude 140..143 "\"h\""
-invalid-prelude 154..157 "\"i\""
-invalid-prelude 175..176 "j"
-invalid-prelude 204..205 "k"
-invalid-prelude 225..231 "URL(l)"
-misplaced-declaration 259..264 "n: o;"
+127..128 invalid-prelude "g"
+140..143 invalid-prelude "\"h\""
+154..157 invalid-prelude "\"i\""
+175..176 invalid-prelude "j"
+204..205 invalid-prelude "k"
+225..231 invalid-prelude "URL(l)"
+259..264 misplaced-declaration "n: o;"

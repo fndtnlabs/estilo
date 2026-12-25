@@ -1,0 +1,79 @@
+@import "tailwindcss" theme(static) prefix(app);
+@plugin "@tailwindcss/typography" {
+  className: prose;
+}
+@source "../components/**/*.{ts,vue}";
+@source not inline("underline");
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-*: initial;
+  --color-surface: oklch(98% 0.01 250);
+  --color-accent: oklch(62% 0.19 255);
+  --font-sans: "Inter", system-ui, sans-serif;
+  --breakpoint-wide: 90rem;
+  --animate-reveal: reveal 300ms ease-out both;
+
+  @keyframes reveal {
+    from {
+      opacity: 0;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+@theme inline {
+  --color-background: var(--surface);
+  --radius-card: calc(var(--radius) * 2);
+}
+
+@utility scrollbar-hidden {
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility tab-* {
+  tab-size: --value(--tab-size- *, integer, [integer]);
+  margin-inline: calc(--spacing(1) * --modifier(integer));
+}
+
+@custom-variant any-hover {
+  @media (any-hover: hover) {
+    &:hover {
+      @slot;
+    }
+  }
+}
+
+@layer base {
+  :root {
+    --surface: var(--color-surface);
+    --radius: --spacing(1.5);
+  }
+
+  h1 {
+    @apply app:text-3xl app:font-bold app:tracking-tight;
+  }
+}
+
+@layer components {
+  .card {
+    @apply app:rounded-(--radius-card) app:p-4 app:hover:bg-accent/10!;
+
+    color: --alpha(var(--color-accent) / 50%);
+
+    @variant dark {
+      background-color: black;
+    }
+
+    @media (width >= theme(--breakpoint-wide)) {
+      padding: --spacing(6);
+    }
+  }
+}

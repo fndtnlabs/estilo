@@ -16,7 +16,7 @@ rule 0..28 prelude "a" block 3..28
     declaration 8..20 name 8..9 "c" prelude "rgb(1, [2"
     comment 21..28
 -- errors --
-unclosed-block 2..3 "{"
-unclosed-block 6..7 "{"
-unclosed-block 11..15 "rgb("
-unclosed-block 18..19 "["
+2..3 unclosed-block "{"
+6..7 unclosed-block "{"
+11..15 unclosed-block "rgb("
+18..19 unclosed-block "["

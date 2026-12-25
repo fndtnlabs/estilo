@@ -8,4 +8,4 @@ a { b: c }
 rule 12..22 prelude "a" block 15..21
   declaration 16..20 name 16..17 "b" prelude "c"
 -- errors --
-invalid-rule 0..10 "color: red"
+0..10 invalid-rule "color: red"

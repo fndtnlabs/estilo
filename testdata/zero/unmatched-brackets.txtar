@@ -13,7 +13,7 @@ rule 0..25 prelude "a" block 3..24
   declaration 13..23 name 13..14 "d" prelude "(e } f)"
 rule 26..33 prelude "} g" block 31..32
 -- errors --
-unmatched-bracket 8..9 ")"
-unmatched-bracket 10..11 "]"
-unmatched-bracket 19..20 "}"
-unmatched-bracket 26..27 "}"
+8..9 unmatched-bracket ")"
+10..11 unmatched-bracket "]"
+19..20 unmatched-bracket "}"
+26..27 unmatched-bracket "}"

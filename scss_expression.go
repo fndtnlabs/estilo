@@ -1,9 +1,5 @@
 package estilo
 
-import (
-	"strings"
-)
-
 type stop uint8
 
 const (
@@ -131,8 +127,8 @@ func (p *scssParser) startsOperand(index int) bool {
 func (p *scssParser) isOperatorKeyword(index int) bool {
 	name := Unescape(p.text(index))
 
-	return name[0] == 'a' && strings.EqualFold(name, andWord) ||
-		name[0] == 'o' && strings.EqualFold(name, orWord)
+	return name[0] == 'a' && asciiEqualFold(name, andWord) ||
+		name[0] == 'o' && asciiEqualFold(name, orWord)
 }
 
 func (p *scssParser) delimContinuation(previous progress, until stop) progress {
@@ -408,7 +404,7 @@ func (p *scssParser) important() bool {
 	p.skip()
 
 	if p.kind(p.pos) != IdentToken ||
-		!strings.EqualFold(Unescape(p.text(p.pos)), "important") {
+		!asciiEqualFold(Unescape(p.text(p.pos)), "important") {
 		return p.fail(ErrInvalidExpression, p.pos)
 	}
 

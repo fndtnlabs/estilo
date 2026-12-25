@@ -37,9 +37,9 @@ at-rule 251..281 name 251..260 "@function" prelude "f.g()" block 268..280
   at-rule 269..279 name 269..276 "@return" prelude "1"
 at-rule 282..295 name 282..288 "@mixin" prelude "--h" block 294..294
 -- errors --
-invalid-prelude 133..137 "type"
-invalid-prelude 165..175 "-d-element"
-invalid-prelude 203..206 "not"
-invalid-prelude 234..235 "e"
-invalid-prelude 262..263 "."
-invalid-prelude 289..292 "--h"
+133..137 invalid-prelude "type"
+165..175 invalid-prelude "-d-element"
+203..206 invalid-prelude "not"
+234..235 invalid-prelude "e"
+262..263 invalid-prelude "."
+289..292 invalid-prelude "--h"

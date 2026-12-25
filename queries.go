@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Call is a function call that Sheet.Calls finds, such as v-bind(color) or url(a.png). Name
+// Call is a function call that [Document.Calls] finds, such as v-bind(color) or url(a.png). Name
 // spans the function name without the (, and Arguments the text inside the parentheses, without
 // the quotes of a lone string argument.
 type Call struct {
@@ -17,10 +17,10 @@ type Call struct {
 }
 
 type callFinder struct {
-	sheet  *Sheet
-	tokens []Token
-	calls  []Call
-	open   []openBlock
+	document *Document
+	tokens   []Token
+	calls    []Call
+	open     []openBlock
 }
 
 type openBlock struct {
@@ -31,19 +31,19 @@ type openBlock struct {
 }
 
 // Text returns the raw text of span, which must lie within the source.
-func (s *Sheet) Text(span Span) string {
-	return s.Source[span.Start:span.End]
+func (d *Document) Text(span Span) string {
+	return d.Source[span.Start:span.End]
 }
 
 // Normalized returns the text of the tokens within span without comments, with whitespace
 // collapsed and trimmed.
-func (s *Sheet) Normalized(span Span) string {
+func (d *Document) Normalized(span Span) string {
 	if span.Start >= span.End {
 		return ""
 	}
 
-	tokens := s.Tokens[sort.Search(len(s.Tokens), func(index int) bool {
-		return s.Tokens[index].End > span.Start
+	tokens := d.Tokens[sort.Search(len(d.Tokens), func(index int) bool {
+		return d.Tokens[index].End > span.Start
 	}):]
 
 	var text strings.Builder
@@ -75,29 +75,39 @@ func (s *Sheet) Normalized(span Span) string {
 			space = false
 		}
 
-		text.WriteString(s.Source[max(token.Start, span.Start):min(token.End, span.End)])
+		text.WriteString(d.Source[max(token.Start, span.Start):min(token.End, span.End)])
 	}
 
 	return text.String()
 }
 
-// PreludeText returns the Normalized text of node's Prelude, or the raw value of a custom property.
-func (s *Sheet) PreludeText(node *Node) string {
-	if node.Kind == DeclarationNode && strings.HasPrefix(Unescape(s.Text(node.Name)), "--") {
-		return s.Text(s.customPropertyValue(node))
+// PreludeText returns the [Document.Normalized] text of node's Prelude, or the raw value of a
+// custom property.
+func (d *Document) PreludeText(node *Node) string {
+	if node.Kind == DeclarationNode && d.isCustomProperty(node.Name) {
+		return d.Text(d.customPropertyValue(node))
 	}
 
 	if len(node.Prelude) == 0 {
 		return ""
 	}
 
-	return s.Normalized(
+	return d.Normalized(
 		Span{Start: node.Prelude[0].Start, End: node.Prelude[len(node.Prelude)-1].End},
 	)
 }
 
-func (s *Sheet) customPropertyValue(node *Node) Span {
-	tokens := s.Tokens
+func (d *Document) isCustomProperty(name Span) bool {
+	text := d.Text(name)
+	if !d.rawCustomNames && strings.IndexByte(text, '\\') >= 0 {
+		text = Unescape(text)
+	}
+
+	return strings.HasPrefix(text, "--")
+}
+
+func (d *Document) customPropertyValue(node *Node) Span {
+	tokens := d.Tokens
 
 	first := sort.Search(len(tokens), func(index int) bool {
 		return tokens[index].Start >= node.Name.End
@@ -139,9 +149,9 @@ func trimWhitespace(tokens []Token) []Token {
 }
 
 // Calls yields each function call in tokens, at any depth and in source order.
-func (s *Sheet) Calls(tokens []Token) iter.Seq[Call] {
+func (d *Document) Calls(tokens []Token) iter.Seq[Call] {
 	return func(yield func(Call) bool) {
-		for _, call := range s.findCalls(tokens) {
+		for _, call := range d.findCalls(tokens) {
 			if !yield(call) {
 				return
 			}
@@ -149,8 +159,8 @@ func (s *Sheet) Calls(tokens []Token) iter.Seq[Call] {
 	}
 }
 
-func (s *Sheet) findCalls(tokens []Token) []Call {
-	finder := callFinder{sheet: s, tokens: tokens}
+func (d *Document) findCalls(tokens []Token) []Call {
+	finder := callFinder{document: d, tokens: tokens}
 
 	for index, token := range tokens {
 		if !isTrivia(token.Kind) {
@@ -197,7 +207,7 @@ func (f *callFinder) consume(index int) {
 			Arguments: Span{Start: token.End, End: token.End},
 		})
 	case token.Kind == URLToken:
-		f.calls = append(f.calls, f.sheet.urlCall(token))
+		f.calls = append(f.calls, f.document.urlCall(token))
 	case isOpener(token.Kind):
 		f.open = append(f.open, openBlock{closer: closerOf(token.Kind), call: -1})
 	default:
@@ -229,14 +239,14 @@ func (f *callFinder) close(block openBlock, closer Span) {
 	argument := f.tokens[block.first].Span
 	call.Arguments = Span{Start: argument.Start + 1, End: argument.End}
 
-	text := f.sheet.Text(argument)
+	text := f.document.Text(argument)
 	if len(text) > 1 && text[len(text)-1] == text[0] && !isEscaped(text, len(text)-1) {
 		call.Arguments.End--
 	}
 }
 
-func (s *Sheet) urlCall(token Token) Call {
-	text := s.Text(token.Span)
+func (d *Document) urlCall(token Token) Call {
+	text := d.Text(token.Span)
 	name := Span{Start: token.Start, End: token.Start + strings.IndexByte(text, '(')}
 
 	contents := Span{Start: name.End + 1, End: token.End}
@@ -244,12 +254,12 @@ func (s *Sheet) urlCall(token Token) Call {
 		contents.End--
 	}
 
-	for contents.Start < contents.End && isWhitespaceByte(s.Source[contents.Start]) {
+	for contents.Start < contents.End && isWhitespaceByte(d.Source[contents.Start]) {
 		contents.Start++
 	}
 
-	for contents.End > contents.Start && isWhitespaceByte(s.Source[contents.End-1]) &&
-		!isEscaped(s.Source, contents.End-1) {
+	for contents.End > contents.Start && isWhitespaceByte(d.Source[contents.End-1]) &&
+		!isEscaped(d.Source, contents.End-1) {
 		contents.End--
 	}
 
@@ -265,31 +275,31 @@ func isEscaped(text string, index int) bool {
 	return backslashes%2 == 1
 }
 
-// Classes yields the name of each class selector in the sheet's rules, skipping the arguments of
+// Classes yields the name of each class selector in the document's rules, skipping the arguments of
 // the functional pseudo-classes named in skipped, such as global.
-func (s *Sheet) Classes(skipped ...string) iter.Seq[Span] {
+func (d *Document) Classes(skipped ...string) iter.Seq[Span] {
 	return func(yield func(Span) bool) {
-		for node := range s.All() {
+		for node := range d.All() {
 			if node.Kind != RuleNode {
 				continue
 			}
 
-			if !s.yieldClasses(node.Prelude, skipped, yield) {
+			if !d.yieldClasses(node.Prelude, skipped, yield) {
 				return
 			}
 		}
 	}
 }
 
-func (s *Sheet) yieldClasses(prelude []Token, skipped []string, yield func(Span) bool) bool {
+func (d *Document) yieldClasses(prelude []Token, skipped []string, yield func(Span) bool) bool {
 	for index := 0; index < len(prelude); index++ {
-		if s.isSkipped(prelude, index, skipped) {
+		if d.isSkipped(prelude, index, skipped) {
 			index = blockEnd(prelude, index)
 
 			continue
 		}
 
-		name, found := s.className(prelude, index)
+		name, found := d.className(prelude, index)
 		if !found {
 			continue
 		}
@@ -303,8 +313,8 @@ func (s *Sheet) yieldClasses(prelude []Token, skipped []string, yield func(Span)
 	return true
 }
 
-func (s *Sheet) className(prelude []Token, dot int) (int, bool) {
-	if prelude[dot].Kind != DelimToken || s.Source[prelude[dot].Start] != '.' {
+func (d *Document) className(prelude []Token, dot int) (int, bool) {
+	if prelude[dot].Kind != DelimToken || d.Source[prelude[dot].Start] != '.' {
 		return dot, false
 	}
 
@@ -316,7 +326,7 @@ func (s *Sheet) className(prelude []Token, dot int) (int, bool) {
 	return name, name < len(prelude) && prelude[name].Kind == IdentToken
 }
 
-func (s *Sheet) isSkipped(prelude []Token, index int, skipped []string) bool {
+func (d *Document) isSkipped(prelude []Token, index int, skipped []string) bool {
 	if prelude[index].Kind != FunctionToken {
 		return false
 	}
@@ -330,7 +340,7 @@ func (s *Sheet) isSkipped(prelude []Token, index int, skipped []string) bool {
 		return false
 	}
 
-	return namesInclude(skipped, s.Source[prelude[index].Start:prelude[index].End-1])
+	return namesInclude(skipped, d.Source[prelude[index].Start:prelude[index].End-1])
 }
 
 func blockEnd(tokens []Token, opener int) int {

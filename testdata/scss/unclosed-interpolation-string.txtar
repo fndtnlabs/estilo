@@ -6,5 +6,5 @@ a { b: "c#{d
 rule 0..13 prelude "a" block 3..13
   declaration 4..13 name 4..5 "b" prelude "\"c#{d\n"
 -- errors --
-unclosed-block 2..3 "{"
-unclosed-interpolation 9..11 "#{"
+2..3 unclosed-block "{"
+9..11 unclosed-interpolation "#{"

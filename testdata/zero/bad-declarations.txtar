@@ -9,7 +9,7 @@ a { color red; b: c; ; .d; e+: f; g }
 rule 0..37 prelude "a" block 3..36
   declaration 15..20 name 15..16 "b" prelude "c"
 -- errors --
-invalid-declaration 4..13 "color red"
-invalid-rule 23..25 ".d"
-invalid-declaration 27..32 "e+: f"
-invalid-declaration 34..35 "g"
+4..13 invalid-declaration "color red"
+23..25 invalid-rule ".d"
+27..32 invalid-declaration "e+: f"
+34..35 invalid-declaration "g"

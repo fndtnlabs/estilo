@@ -7,14 +7,6 @@ linters:
             - github.com/fndtnlabs/estilo
   exclusions:
     rules:
-      - path: ^golden_test\.go$
-        linters:
-          - gochecknoglobals
-        text: "^update is a global variable"
-      - path: ^example_test\.go$
-        linters:
-          - revive
-        text: "^unhandled-error: Unhandled error in call to function fmt\\.Printf$"
       - path: ^css\.go$
         linters:
           - cyclop

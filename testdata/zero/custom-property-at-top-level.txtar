@@ -6,4 +6,4 @@ invalid everywhere; the drop is reported. The rule after it is read as usual.
 -- tree --
 rule 12..16 prelude "c" block 15..15
 -- errors --
-invalid-rule 0..11 "--x: {a: b}"
+0..11 invalid-rule "--x: {a: b}"

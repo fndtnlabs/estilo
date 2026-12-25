@@ -25,8 +25,8 @@ at-rule 163..205 name 163..169 "@media" prelude "print" block 177..204
   at-rule 178..203 name 178..186 "@utility" prelude "c" block 190..202
     declaration 191..201 name 191..196 "color" prelude "red"
 -- errors --
-missing-block 56..71 "@utility empty;"
-missing-block 72..95 "@utility empty-block {}"
-missing-block 96..129 "@utility comment-only { /* x */ }"
-misplaced-at-rule 135..160 "@utility b { color: red }"
-misplaced-at-rule 178..203 "@utility c { color: red }"
+56..71 missing-block "@utility empty;"
+72..95 missing-block "@utility empty-block {}"
+96..129 missing-block "@utility comment-only { /* x */ }"
+135..160 misplaced-at-rule "@utility b { color: red }"
+178..203 misplaced-at-rule "@utility c { color: red }"

@@ -26,7 +26,7 @@ rule 218..258 prelude ".a" block 222..257
   at-rule 223..238 name 223..230 "@source" prelude "\"../x\""
   at-rule 239..256 name 239..246 "@config" prelude "\"./x.js\""
 -- errors --
-unexpected-block 85..118 "@source \"../pages\" { color: red }"
-unexpected-block 119..159 "@config \"./other.js\" { @media print {} }"
-misplaced-at-rule 223..238 "@source \"../x\";"
-misplaced-at-rule 239..256 "@config \"./x.js\";"
+85..118 unexpected-block "@source \"../pages\" { color: red }"
+119..159 unexpected-block "@config \"./other.js\" { @media print {} }"
+223..238 misplaced-at-rule "@source \"../x\";"
+239..256 misplaced-at-rule "@config \"./x.js\";"

@@ -1,10 +1,10 @@
 package estilo_test
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -15,22 +15,9 @@ import (
 )
 
 const (
-	divergencesPath   = "css-parsing-tests/divergences.txt"
-	unexplained       = "unexplained"
-	errorItem         = "error"
-	invalidItem       = "invalid"
-	emptyItem         = "empty"
-	divergencesHeader = "# Cases of testdata/css-parsing-tests where estilo's tree, " +
-		"projected into the fixture's JSON\n" +
-		`# shape by cssparsing_test.go, differs from the expected result, one per line:
-# <file> <index> <input as JSON> <projection as JSON>: <reason>. The projection compares string,
-# url, number, percentage and dimension tokens by kind alone and hashes by name alone, since
-# estilo does not decode their values. A changed projection fails the test. The fixtures
-# follow the 2021 Candidate Recommendation of CSS Syntax 3; estilo follows the current Editor's
-# Draft, so most entries are changes of the ED. An entry whose reason is "unexplained" fails the
-# test. go test -run TestCSSParsingTests -update rewrites the list, keeping the reasons of the
-# entries that still diverge.
-`
+	errorItem   = "error"
+	invalidItem = "invalid"
+	emptyItem   = "empty"
 )
 
 type parsingCase struct {
@@ -40,11 +27,11 @@ type parsingCase struct {
 	want  any
 }
 
-func (test *parsingCase) key() string {
-	return fmt.Sprintf("%s %d %s", test.file, test.index, jsonText(test.input))
+func (p *parsingCase) key() string {
+	return fmt.Sprintf("%s %d %s", p.file, p.index, jsonText(p.input))
 }
 
-func TestCSSParsingTests(t *testing.T) {
+func TestConformanceCSSParsing(t *testing.T) {
 	t.Parallel()
 
 	projections := map[string]func(string) any{
@@ -58,80 +45,28 @@ func TestCSSParsingTests(t *testing.T) {
 		"one_component_value.json":  projectOneComponentValue,
 	}
 
-	found := map[string]divergence{}
-	keys := []string{}
+	var found []divergence
 
-	for _, path := range testdataPaths(t, "css-parsing-tests/*.json") {
-		file := strings.TrimPrefix(path, "css-parsing-tests/")
+	for _, path := range testdataPaths(t, "conformance/cssparsing/*.json") {
+		file := filepath.Base(path)
 
 		project, ok := projections[file]
 		if !ok {
 			t.Fatalf("%s has no projection", path)
 		}
 
-		matches := 0
-
 		for _, test := range parsingCases(t, path, file) {
 			got := normalized(t, project(test.input))
-			if reflect.DeepEqual(got, test.want) {
-				matches++
-
-				continue
+			if !reflect.DeepEqual(got, test.want) {
+				found = append(found, divergence{
+					key:    test.key() + " " + jsonText(got),
+					detail: "want " + jsonText(test.want),
+				})
 			}
-
-			key := test.key()
-			keys = append(keys, key)
-			found[key] = divergence{key: key, got: got, want: test.want}
-		}
-
-		t.Logf("%s: %d match", file, matches)
-	}
-
-	listed, order := readDivergences(t)
-
-	if *update {
-		writeDivergences(t, keys, found, listed)
-
-		return
-	}
-
-	checkDivergences(t, keys, found, listed, order)
-}
-
-func checkDivergences(
-	t *testing.T,
-	keys []string,
-	found, listed map[string]divergence,
-	order []string,
-) {
-	t.Helper()
-
-	for _, key := range keys {
-		current := found[key]
-		comparison := fmt.Sprintf("got  %s\nwant %s", jsonText(current.got), jsonText(current.want))
-
-		entry, ok := listed[key]
-		if !ok {
-			t.Errorf("%s diverges and is not in %s\n%s", key, divergencesPath, comparison)
-
-			continue
-		}
-
-		if !reflect.DeepEqual(entry.got, current.got) {
-			t.Errorf("%s diverges differently from %s\nlisted %s\n%s",
-				key, divergencesPath, jsonText(entry.got), comparison)
-		}
-
-		if entry.reason == unexplained {
-			t.Errorf("%s diverges without a reason\n%s", key, comparison)
 		}
 	}
 
-	for _, key := range order {
-		if _, diverges := found[key]; !diverges {
-			t.Errorf("%s is in %s but no longer diverges", key, divergencesPath)
-		}
-	}
+	checkDivergences(t, "conformance/cssparsing/divergences.txt", found)
 }
 
 func parsingCases(tb testing.TB, path, file string) []parsingCase {
@@ -193,113 +128,15 @@ func jsonText(value any) string {
 	return strings.TrimSuffix(buffer.String(), "\n")
 }
 
-func readDivergences(tb testing.TB) (map[string]divergence, []string) {
-	tb.Helper()
-
-	listed := map[string]divergence{}
-	order := []string{}
-
-	lines := bufio.NewScanner(strings.NewReader(readTestdata(tb, divergencesPath)))
-	lines.Buffer(nil, 1<<20)
-
-	for lines.Scan() {
-		line := lines.Text()
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-
-		entry, ok := splitDivergence(line)
-		if !ok {
-			tb.Fatalf("%s: malformed line %q", divergencesPath, line)
-		}
-
-		listed[entry.key] = entry
-		order = append(order, entry.key)
-	}
-
-	return listed, order
-}
-
-type divergence struct {
-	key    string
-	got    any
-	want   any
-	reason string
-}
-
-func splitDivergence(line string) (divergence, bool) {
-	file, rest, found := strings.Cut(line, " ")
-	if !found {
-		return divergence{}, false
-	}
-
-	index, rest, found := strings.Cut(rest, " ")
-	if !found {
-		return divergence{}, false
-	}
-
-	decoder := json.NewDecoder(strings.NewReader(rest))
-
-	var input string
-
-	err := decoder.Decode(&input)
-	if err != nil {
-		return divergence{}, false
-	}
-
-	inputEnd := int(decoder.InputOffset())
-
-	var got any
-
-	err = decoder.Decode(&got)
-	if err != nil {
-		return divergence{}, false
-	}
-
-	reason, found := strings.CutPrefix(rest[decoder.InputOffset():], ": ")
-	if !found || reason == "" {
-		return divergence{}, false
-	}
-
-	return divergence{
-		key:    strings.Join([]string{file, index, rest[:inputEnd]}, " "),
-		got:    got,
-		reason: reason,
-	}, true
-}
-
-func writeDivergences(
-	tb testing.TB,
-	keys []string,
-	found, listed map[string]divergence,
-) {
-	tb.Helper()
-
-	var result strings.Builder
-
-	result.WriteString(divergencesHeader)
-
-	for _, key := range keys {
-		reason := unexplained
-		if entry, ok := listed[key]; ok {
-			reason = entry.reason
-		}
-
-		fmt.Fprintf(&result, "%s %s: %s\n", key, jsonText(found[key].got), reason)
-	}
-
-	writeTestdata(tb, divergencesPath, result.String())
-}
-
 type projector struct {
-	sheet      *estilo.Sheet
+	document   *estilo.Document
 	unfinished map[int]string
 }
 
 func newProjector(input string, dialect *estilo.Dialect) projector {
-	project := projector{sheet: estilo.Parse(input, dialect), unfinished: map[int]string{}}
+	project := projector{document: estilo.Parse(input, dialect), unfinished: map[int]string{}}
 
-	for _, found := range project.sheet.Errors {
+	for _, found := range project.document.Errors {
 		if name := unfinishedName(found.Code); name != "" {
 			project.unfinished[found.Start] = name
 		}
@@ -359,7 +196,7 @@ func projectOneDeclaration(input string) any {
 		input,
 		&estilo.Dialect{TopLevelDeclarations: true, TopLevelSemicolons: true},
 	)
-	tokens := project.sheet.Tokens
+	tokens := project.document.Tokens
 
 	first := project.nextSignificant(0, len(tokens))
 	if first == len(tokens) {
@@ -390,12 +227,12 @@ func projectOneDeclaration(input string) any {
 func projectComponentValues(input string) any {
 	project := newProjector(input, &estilo.Dialect{})
 
-	return project.values(0, len(project.sheet.Tokens))
+	return project.values(0, len(project.document.Tokens))
 }
 
 func projectOneComponentValue(input string) any {
 	project := newProjector(input, &estilo.Dialect{})
-	tokens := project.sheet.Tokens
+	tokens := project.document.Tokens
 
 	first := project.nextSignificant(0, len(tokens))
 	if first == len(tokens) {
@@ -410,32 +247,32 @@ func projectOneComponentValue(input string) any {
 	return value
 }
 
-func (project projector) significantNodes() []*estilo.Node {
+func (p projector) significantNodes() []*estilo.Node {
 	nodes := []*estilo.Node{}
 
-	for index := range project.sheet.Nodes {
-		if project.sheet.Nodes[index].Kind != estilo.CommentNode {
-			nodes = append(nodes, &project.sheet.Nodes[index])
+	for index := range p.document.Roots {
+		if p.document.Roots[index].Kind != estilo.CommentNode {
+			nodes = append(nodes, &p.document.Roots[index])
 		}
 	}
 
 	return nodes
 }
 
-func (project projector) items() []any {
+func (p projector) items() []any {
 	type item struct {
 		value any
 		start int
 	}
 
 	items := []item{}
-	nodes := project.significantNodes()
+	nodes := p.significantNodes()
 
 	for _, node := range nodes {
-		items = append(items, item{value: project.node(node), start: node.Start})
+		items = append(items, item{value: p.node(node), start: node.Start})
 	}
 
-	for _, found := range project.sheet.Errors {
+	for _, found := range p.document.Errors {
 		if found.Code != estilo.ErrInvalidRule && found.Code != estilo.ErrInvalidDeclaration {
 			continue
 		}
@@ -460,63 +297,63 @@ func (project projector) items() []any {
 	return values
 }
 
-func (project projector) node(node *estilo.Node) any {
+func (p projector) node(node *estilo.Node) any {
 	switch node.Kind {
 	case estilo.DeclarationNode:
 		value := []any{}
 
 		if len(node.Prelude) > 0 {
-			from := project.tokenStartingAt(node.Prelude[0].Start)
-			value = project.values(from, from+len(node.Prelude))
+			from := p.tokenStartingAt(node.Prelude[0].Start)
+			value = p.values(from, from+len(node.Prelude))
 		}
 
-		name := estilo.Unescape(project.sheet.Source[node.Name.Start:node.Name.End])
+		name := estilo.Unescape(p.document.Source[node.Name.Start:node.Name.End])
 
 		return []any{"declaration", name, value, len(node.Flags) > 0}
 	case estilo.AtRuleNode:
-		return project.atRule(node)
+		return p.atRule(node)
 	case estilo.RuleNode, estilo.CommentNode:
 	}
 
-	from := project.tokenStartingAt(node.Start)
-	opener := project.tokenEndingAt(node.Block.Start)
+	from := p.tokenStartingAt(node.Start)
+	opener := p.tokenEndingAt(node.Block.Start)
 
-	return []any{"qualified rule", project.values(from, opener), project.block(node, opener)}
+	return []any{"qualified rule", p.values(from, opener), p.block(node, opener)}
 }
 
-func (project projector) atRule(node *estilo.Node) any {
-	tokens := project.sheet.Tokens
-	name := estilo.Unescape(project.sheet.Source[node.Name.Start+1 : node.Name.End])
-	from := project.tokenStartingAt(node.Name.Start) + 1
+func (p projector) atRule(node *estilo.Node) any {
+	tokens := p.document.Tokens
+	name := estilo.Unescape(p.document.Source[node.Name.Start+1 : node.Name.End])
+	from := p.tokenStartingAt(node.Name.Start) + 1
 
 	if node.Block == nil {
-		end := project.tokenEndingAt(node.End) + 1
+		end := p.tokenEndingAt(node.End) + 1
 		if tokens[end-1].Kind == estilo.SemicolonToken && (len(node.Prelude) == 0 ||
 			node.Prelude[len(node.Prelude)-1].End < node.End) {
 			end--
 		} else {
-			end = project.nextSignificant(end, len(tokens))
+			end = p.nextSignificant(end, len(tokens))
 		}
 
-		return []any{"at-rule", name, project.values(from, end), nil}
+		return []any{"at-rule", name, p.values(from, end), nil}
 	}
 
-	opener := project.tokenEndingAt(node.Block.Start)
+	opener := p.tokenEndingAt(node.Block.Start)
 
-	return []any{"at-rule", name, project.values(from, opener), project.block(node, opener)}
+	return []any{"at-rule", name, p.values(from, opener), p.block(node, opener)}
 }
 
-func (project projector) block(node *estilo.Node, opener int) []any {
-	to := len(project.sheet.Tokens)
-	if node.End == node.Block.End+1 && project.sheet.Source[node.Block.End] == '}' {
-		to = project.tokenEndingAt(node.End)
+func (p projector) block(node *estilo.Node, opener int) []any {
+	to := len(p.document.Tokens)
+	if node.End == node.Block.End+1 && p.document.Source[node.Block.End] == '}' {
+		to = p.tokenEndingAt(node.End)
 	}
 
-	return project.values(opener+1, to)
+	return p.values(opener+1, to)
 }
 
-func (project projector) tokenStartingAt(offset int) int {
-	index, _ := slices.BinarySearchFunc(project.sheet.Tokens, offset,
+func (p projector) tokenStartingAt(offset int) int {
+	index, _ := slices.BinarySearchFunc(p.document.Tokens, offset,
 		func(token estilo.Token, start int) int {
 			return token.Start - start
 		})
@@ -524,8 +361,8 @@ func (project projector) tokenStartingAt(offset int) int {
 	return index
 }
 
-func (project projector) tokenEndingAt(offset int) int {
-	index, _ := slices.BinarySearchFunc(project.sheet.Tokens, offset,
+func (p projector) tokenEndingAt(offset int) int {
+	index, _ := slices.BinarySearchFunc(p.document.Tokens, offset,
 		func(token estilo.Token, end int) int {
 			return token.End - end
 		})
@@ -533,8 +370,8 @@ func (project projector) tokenEndingAt(offset int) int {
 	return index
 }
 
-func (project projector) nextSignificant(index, end int) int {
-	for index < end && isTrivia(project.sheet.Tokens[index].Kind) {
+func (p projector) nextSignificant(index, end int) int {
+	for index < end && isTrivia(p.document.Tokens[index].Kind) {
 		index++
 	}
 
@@ -545,24 +382,24 @@ func isTrivia(kind estilo.TokenKind) bool {
 	return kind == estilo.WhitespaceToken || kind == estilo.CommentToken
 }
 
-func (project projector) values(start, end int) []any {
+func (p projector) values(start, end int) []any {
 	values := []any{}
 
 	for index := start; index < end; {
-		if project.sheet.Tokens[index].Kind == estilo.CommentToken {
+		if p.document.Tokens[index].Kind == estilo.CommentToken {
 			index++
 
 			continue
 		}
 
-		offset := project.sheet.Tokens[index].Start
+		offset := p.document.Tokens[index].Start
 
 		var value any
 
-		value, index = project.component(index, end)
+		value, index = p.component(index, end)
 		values = append(values, value)
 
-		if name, ok := project.unfinished[offset]; ok {
+		if name, ok := p.unfinished[offset]; ok {
 			values = append(values, []any{errorItem, name})
 		}
 	}
@@ -570,9 +407,9 @@ func (project projector) values(start, end int) []any {
 	return values
 }
 
-func (project projector) component(index, limit int) (any, int) {
-	token := project.sheet.Tokens[index]
-	text := project.sheet.Source[token.Start:token.End]
+func (p projector) component(index, limit int) (any, int) {
+	token := p.document.Tokens[index]
+	text := p.document.Source[token.Start:token.End]
 
 	closer, opens := closerOf(token.Kind)
 	if !opens {
@@ -581,7 +418,7 @@ func (project projector) component(index, limit int) (any, int) {
 
 	end := index + 1
 	for depth := []estilo.TokenKind{closer}; end < limit; end++ {
-		kind := project.sheet.Tokens[end].Kind
+		kind := p.document.Tokens[end].Kind
 		if inner, ok := closerOf(kind); ok {
 			depth = append(depth, inner)
 		} else if kind == depth[len(depth)-1] {
@@ -594,7 +431,7 @@ func (project projector) component(index, limit int) (any, int) {
 
 	head := blockHead(token.Kind, text)
 
-	return append(head, project.values(index+1, min(end, limit))...), min(end+1, limit)
+	return append(head, p.values(index+1, min(end, limit))...), min(end+1, limit)
 }
 
 func closerOf(opener estilo.TokenKind) (estilo.TokenKind, bool) {

@@ -1,6 +1,9 @@
 // Package estilo parses CSS, SCSS and Tailwind CSS into tokens and a tree with exact byte
-// offsets. It checks syntax only: it does not validate properties, compile Sass or evaluate
-// expressions. Parsing never fails: a Sheet holds the tree and the syntax errors found.
+// offsets.
+//
+// [Parse] never fails: it returns the tree and the syntax errors found. It checks syntax only: it
+// does not validate properties, compile Sass or evaluate expressions. A [Dialect] holds what
+// differs between languages; [CSS], [SCSS] and [Tailwind] return ready-made ones.
 package estilo
 
 import (
@@ -8,14 +11,14 @@ import (
 	"slices"
 )
 
-// Parse reads the whole source in dialect; nil means the zero Dialect.
-func Parse(source string, dialect *Dialect) *Sheet {
+// Parse reads source in dialect; a nil dialect is the zero [Dialect].
+func Parse(source string, dialect *Dialect) *Document {
 	return ParseWithin(source, Span{End: len(source)}, dialect)
 }
 
-// ParseWithin reads only the window within of source, such as the body of a <style> element.
+// ParseWithin is [Parse] for the window within of source, such as the body of a <style> element.
 // Offsets stay absolute in source, and a window outside it is clamped to it.
-func ParseWithin(source string, within Span, dialect *Dialect) *Sheet {
+func ParseWithin(source string, within Span, dialect *Dialect) *Document {
 	if dialect == nil {
 		dialect = &Dialect{}
 	}
@@ -24,23 +27,28 @@ func ParseWithin(source string, within Span, dialect *Dialect) *Sheet {
 	within.Start = min(max(within.Start, 0), within.End)
 
 	tokens, errors := tokenize(source, within, dialect)
-	sheet := &Sheet{Source: source, Within: within, Tokens: tokens}
+	document := &Document{
+		Source:         source,
+		Within:         within,
+		Tokens:         tokens,
+		rawCustomNames: dialect.rules.rawCustomNames,
+	}
 	tooDeep := slices.ContainsFunc(errors, func(found Error) bool {
 		return found.Code == ErrNestingTooDeep
 	})
-	errors = append(errors, build(sheet, dialect, tooDeep)...)
-	sheet.Errors = errors
-	checkAtRules(sheet, dialect)
+	errors = append(errors, build(document, dialect, tooDeep)...)
+	errors = append(errors, checkAtRules(document, dialect)...)
+	sortErrors(errors)
+	document.Errors = errors
 
-	if dialect.grammar != nil {
-		sortErrors(sheet.Errors)
-		sheet.Errors = append(sheet.Errors, dialect.grammar(sheet)...)
+	if dialect.rules.grammar != nil {
+		errors = append(errors, dialect.rules.grammar(document)...)
+		sortErrors(errors)
 	}
 
-	sortErrors(sheet.Errors)
-	sheet.Errors = dropDuplicates(sheet.Errors)
+	document.Errors = dropDuplicates(errors)
 
-	return sheet
+	return document
 }
 
 func sortErrors(errors []Error) {

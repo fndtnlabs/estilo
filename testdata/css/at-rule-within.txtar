@@ -30,8 +30,8 @@ at-rule 197..232 name 197..207 "@font-face" block 209..231
   at-rule 210..230 name 210..219 "@styleset" block 221..229
     declaration 222..228 name 222..225 "alt" prelude "2"
 -- errors --
-misplaced-at-rule 91..117 "@top-left { content: \"x\" }"
-misplaced-at-rule 118..137 "@swash { fancy: 1 }"
-misplaced-at-rule 146..194 "@media print { @bottom-center { content: \"x\" } }"
-misplaced-at-rule 161..192 "@bottom-center { content: \"x\" }"
-misplaced-at-rule 210..230 "@styleset { alt: 2 }"
+91..117 misplaced-at-rule "@top-left { content: \"x\" }"
+118..137 misplaced-at-rule "@swash { fancy: 1 }"
+146..194 misplaced-at-rule "@media print { @bottom-center { content: \"x\" } }"
+161..192 misplaced-at-rule "@bottom-center { content: \"x\" }"
+210..230 misplaced-at-rule "@styleset { alt: 2 }"

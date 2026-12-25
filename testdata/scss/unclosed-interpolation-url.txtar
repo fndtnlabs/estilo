@@ -7,7 +7,7 @@ a { b: url(c#{d)
 rule 0..16 prelude "a" block 3..16
   declaration 4..16 name 4..5 "b" prelude "url(c#{d)"
 -- errors --
-unclosed-block 2..3 "{"
-unclosed-block 7..11 "url("
-unclosed-interpolation 12..14 "#{"
-unmatched-bracket 15..16 ")"
+2..3 unclosed-block "{"
+7..11 unclosed-block "url("
+12..14 unclosed-interpolation "#{"
+15..16 unmatched-bracket ")"

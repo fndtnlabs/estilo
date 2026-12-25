@@ -24,6 +24,6 @@ at-rule 92..109 name 92..100 "@at-root" block 102..108
 at-rule 110..137 name 110..118 "@at-root" prelude "(with: #{1 + })" block 136..136
 at-rule 138..155 name 138..146 "@at-root" prelude "(l) m" block 154..154
 -- errors --
-misplaced-declaration 103..107 "j: k"
-invalid-expression 132..133 "}"
-invalid-prelude 151..152 "m"
+103..107 misplaced-declaration "j: k"
+132..133 invalid-expression "}"
+151..152 invalid-prelude "m"

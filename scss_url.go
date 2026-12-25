@@ -17,11 +17,10 @@ const (
 	ipv6PartDigits   = 4
 	ipv4Parts        = 2
 	hexBits          = 4
-	hexLetterValue   = 10
 )
 
 func isValidURL(url string) bool {
-	if len(url) > len(dataScheme) && strings.EqualFold(url[:len(dataScheme)], dataScheme) &&
+	if len(url) > len(dataScheme) && asciiEqualFold(url[:len(dataScheme)], dataScheme) &&
 		url[len(dataScheme)] == ':' {
 		return isValidDataURL(url[len(dataScheme+":"):])
 	}
@@ -42,8 +41,8 @@ func isValidURL(url string) bool {
 	return isValidAuthority(rest[len("//"):])
 }
 
-func isSlash(char byte) bool {
-	return char == '/' || char == '\\'
+func isSlash(character byte) bool {
+	return character == '/' || character == '\\'
 }
 
 func isValidScheme(scheme string) bool {
@@ -52,8 +51,9 @@ func isValidScheme(scheme string) bool {
 	}
 
 	for index := range len(scheme) {
-		char := scheme[index]
-		if !isLetter(char) && !isDigit(char) && char != '+' && char != '-' && char != '.' {
+		character := scheme[index]
+		if !isLetter(character) && !isDigit(character) && character != '+' && character != '-' &&
+			character != '.' {
 			return false
 		}
 	}
@@ -86,19 +86,19 @@ func scanAuthority(text string) (authority, bool) {
 	found := authority{portStart: -1, end: len(text)}
 
 	for index := 0; index < found.end; index++ {
-		switch char := text[index]; {
-		case char == '[' && index == found.hostStart:
+		switch character := text[index]; {
+		case character == '[' && index == found.hostStart:
 			closing := strings.IndexByte(text[index:], ']')
 			if closing < 0 {
 				return found, false
 			}
 
 			index += closing
-		case char == '@':
+		case character == '@':
 			found.hostStart, found.portStart = index+1, -1
-		case char == ':' && found.portStart < 0:
+		case character == ':' && found.portStart < 0:
 			found.portStart = index
-		case strings.IndexByte(`/\?#`, char) >= 0:
+		case strings.IndexByte(`/\?#`, character) >= 0:
 			found.end = index
 		default:
 		}
@@ -175,9 +175,9 @@ func isIPvFuture(text string) bool {
 	}
 
 	for index := range len(address) {
-		char := address[index]
-		if !isLetter(char) && !isDigit(char) &&
-			strings.IndexByte("-._~!$&'()*+,;=:", char) < 0 {
+		character := address[index]
+		if !isLetter(character) && !isDigit(character) &&
+			strings.IndexByte("-._~!$&'()*+,;=:", character) < 0 {
 			return false
 		}
 	}
@@ -251,8 +251,8 @@ func isIPv4(address string) bool {
 }
 
 func isDartInteger(text string) bool {
-	text = strings.TrimFunc(text, func(char rune) bool {
-		return unicode.IsSpace(char) || char == '\uFEFF'
+	text = strings.TrimFunc(text, func(character rune) bool {
+		return unicode.IsSpace(character) || character == '\uFEFF'
 	})
 	if text != "" && (text[0] == '+' || text[0] == '-') {
 		text = text[1:]
@@ -299,17 +299,17 @@ func isValidBase64(data string) bool {
 	units, firstPadding, padding := 0, -1, 0
 
 	for index := 0; index < len(data); units++ {
-		char, size := base64Unit(data[index:])
+		character, size := base64Unit(data[index:])
 		index += size
 
 		switch {
-		case char == '=':
+		case character == '=':
 			if firstPadding < 0 {
 				firstPadding = units
 			}
 
 			padding++
-		case !isBase64Char(char):
+		case !isBase64Char(character):
 			return false
 		default:
 		}
@@ -322,8 +322,8 @@ func isValidBase64(data string) bool {
 	return units%base64Quantum == 0 && firstPadding+padding == units && padding <= maxBase64Padding
 }
 
-func isBase64Char(char byte) bool {
-	return isLetter(char) || isDigit(char) || strings.IndexByte("+-/_", char) >= 0
+func isBase64Char(character byte) bool {
+	return isLetter(character) || isDigit(character) || strings.IndexByte("+-/_", character) >= 0
 }
 
 func base64Unit(text string) (byte, int) {
@@ -336,12 +336,4 @@ func base64Unit(text string) (byte, int) {
 	}
 
 	return hexDigitValue(text[1])<<hexBits | hexDigitValue(text[2]), len("%00")
-}
-
-func hexDigitValue(char byte) byte {
-	if isDigit(char) {
-		return char - '0'
-	}
-
-	return char | asciiCaseBit - 'a' + hexLetterValue
 }

@@ -28,7 +28,8 @@ const (
 
 	// ErrInvalidDeclaration is text starting like a declaration that reads as neither one nor a rule.
 	ErrInvalidDeclaration ErrorCode = "invalid-declaration"
-	// ErrInvalidRule is a qualified rule the tree builder drops, or an at-rule its dialect rejects.
+	// ErrInvalidRule is a qualified rule the tree builder drops, a ; or a Sass ! in the prelude of a
+	// rule it keeps, or an at-rule its dialect rejects.
 	ErrInvalidRule ErrorCode = "invalid-rule"
 	// ErrNestingTooDeep is a {, (, [ or function nested more than 512 levels deep.
 	ErrNestingTooDeep ErrorCode = "nesting-too-deep"
@@ -58,7 +59,7 @@ const (
 	ErrInvalidFlag ErrorCode = "invalid-flag"
 )
 
-// ErrorCodes returns every ErrorCode the parser reports, in a new slice.
+// ErrorCodes returns every [ErrorCode] the parser reports, in a new slice.
 func ErrorCodes() []ErrorCode {
 	return []ErrorCode{
 		ErrBadString,

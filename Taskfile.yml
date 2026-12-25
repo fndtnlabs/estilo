@@ -2,8 +2,8 @@ version: '3'
 
 includes:
   go:
-    taskfile: https://raw.githubusercontent.com/fndtnlabs/ci/v1.4.0/go.yml
-    checksum: cc6a9b539e6a1baa62dc19c67830c19646e7184a9b7e55d7fa487423db5676f7
+    taskfile: https://raw.githubusercontent.com/fndtnlabs/ci/v1.6.0/go.yml
+    checksum: 1b8af3005cdea852406aa947084f294cb731d450b0fe875dd2bfa96ef4f03021
     flatten: true
 
 tasks:
@@ -11,8 +11,6 @@ tasks:
     cmds:
       - go build ./...
 
-  fuzz:
-    vars:
-      TIME: '{{.TIME | default "10m"}}'
+  bench:
     cmds:
-      - go test -run '^$' -fuzz '^FuzzParse$' -fuzztime {{.TIME}} .
+      - go test -run '^$' -bench . -benchmem .

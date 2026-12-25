@@ -1,4 +1,2 @@
-testdata/**/node_modules/
-*.test
 /.task/
 .DS_Store

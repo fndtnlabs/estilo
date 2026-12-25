@@ -16,4 +16,4 @@ at-rule 31..64 name 31..41 "@reference" prelude "\"b.css\"" block 51..63
 at-rule 65..97 name 65..72 "@import" prelude "\"c.css\"" block 82..96
   at-rule 83..95 name 83..90 "@source" prelude "\"d\""
 -- errors --
-misplaced-at-rule 83..95 "@source \"d\";"
+83..95 misplaced-at-rule "@source \"d\";"

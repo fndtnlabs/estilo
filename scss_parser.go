@@ -27,14 +27,15 @@ const (
 )
 
 type scssParser struct {
-	check    *scssChecker
-	source   string
-	tokens   []Token
-	pos      int
-	fallback Span
-	err      Error
-	failed   bool
-	atEnd    bool
+	check        *scssChecker
+	source       string
+	tokens       []Token
+	colonHolders []bool
+	pos          int
+	fallback     Span
+	err          Error
+	failed       bool
+	atEnd        bool
 }
 
 type ifCall struct {
@@ -169,7 +170,7 @@ func (p *scssParser) adjacentKind(index int, kind TokenKind) bool {
 }
 
 func (p *scssParser) keyword(index int, word string) bool {
-	return p.kind(index) == IdentToken && strings.EqualFold(Unescape(p.text(index)), word)
+	return p.kind(index) == IdentToken && asciiEqualFold(Unescape(p.text(index)), word)
 }
 
 func (p *scssParser) scanKeyword(word string) bool {

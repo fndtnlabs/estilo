@@ -30,7 +30,7 @@ func (p *scssParser) number() bool {
 
 func (p *scssParser) malformedExponent(index int) bool {
 	text := p.text(index)
-	unit := text[numberLength(text):]
+	unit := text[numberEnd(text, 0):]
 
 	if strings.HasPrefix(unit, "e-") || strings.HasPrefix(unit, "E-") {
 		return true
@@ -38,46 +38,6 @@ func (p *scssParser) malformedExponent(index int) bool {
 
 	return (unit == "e" || unit == "E") && p.adjacent(index+1) &&
 		strings.HasPrefix(p.text(index+1), "+")
-}
-
-func numberLength(text string) int {
-	index := 0
-	if text[0] == '+' || text[0] == '-' {
-		index++
-	}
-
-	index = digitsEnd(text, index)
-
-	if index+1 < len(text) && text[index] == '.' && isDigit(text[index+1]) {
-		index = digitsEnd(text, index+1)
-	}
-
-	return exponentEnd(text, index)
-}
-
-func exponentEnd(text string, index int) int {
-	if index+1 >= len(text) || text[index]|asciiCaseBit != 'e' {
-		return index
-	}
-
-	exponent := index + 1
-	if text[exponent] == '+' || text[exponent] == '-' {
-		exponent++
-	}
-
-	if exponent >= len(text) || !isDigit(text[exponent]) {
-		return index
-	}
-
-	return digitsEnd(text, exponent)
-}
-
-func digitsEnd(text string, index int) int {
-	for index < len(text) && isDigit(text[index]) {
-		index++
-	}
-
-	return index
 }
 
 func (p *scssParser) hash() bool {
@@ -183,10 +143,10 @@ func continuesIdentifier(source string, offset int) bool {
 		return false
 	}
 
-	char := source[offset]
+	character := source[offset]
 
-	return char == '_' || char == '-' || char == '\\' || char >= utf8.RuneSelf ||
-		isDigit(char) || isLetter(char) ||
+	return character == '_' || character == '-' || character == '\\' ||
+		character >= utf8.RuneSelf || isDigit(character) || isLetter(character) ||
 		strings.HasPrefix(source[offset:], "#{")
 }
 
@@ -378,7 +338,6 @@ func (p *scssParser) rawArguments(options rawOptions) bool {
 
 type rawOptions struct {
 	semicolons bool
-	noColons   bool
 }
 
 func (p *scssParser) rawValue(options rawOptions) bool {
@@ -414,11 +373,9 @@ func (p *scssParser) endsRaw(index int, options rawOptions) bool {
 		return true
 	case SemicolonToken:
 		return !options.semicolons
-	case ColonToken:
-		return options.noColons
 	case WhitespaceToken, CommentToken, IdentToken, FunctionToken, AtKeywordToken, HashToken,
 		StringToken, BadStringToken, URLToken, BadURLToken, DelimToken, NumberToken,
-		PercentageToken, DimensionToken, CDOToken, CDCToken, CommaToken, OpenSquareToken,
+		PercentageToken, DimensionToken, CDOToken, CDCToken, ColonToken, CommaToken, OpenSquareToken,
 		OpenParenToken, OpenCurlyToken, LineCommentToken, InterpolationToken, VariableToken,
 		endOfTokens:
 	}

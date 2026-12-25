@@ -29,8 +29,8 @@ at-rule 197..219 name 197..200 "@if" prelude "q" block 204..218
 at-rule 220..249 name 220..226 "@mixin" prelude "s" block 230..248
   at-rule 231..247 name 231..238 "@import" prelude "\"t.css\""
 -- errors --
-invalid-prelude 126..127 "g"
-invalid-prelude 148..149 "k"
-invalid-expression 166..169 "\"n\""
-misplaced-at-rule 182..194 "@import \"p\";"
-misplaced-at-rule 205..217 "@import \"r\";"
+126..127 invalid-prelude "g"
+148..149 invalid-prelude "k"
+166..169 invalid-expression "\"n\""
+182..194 misplaced-at-rule "@import \"p\";"
+205..217 misplaced-at-rule "@import \"r\";"

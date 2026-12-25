@@ -14,4 +14,4 @@ at-rule 0..103 name 0..10 "@keyframes" prelude "spin" block 17..102
   rule 69..101 prelude "to" block 73..100
     declaration 74..99 name 74..83 "transform" prelude "rotate(360deg)"
 -- errors --
-misplaced-declaration 55..66 "opacity: 1;"
+55..66 misplaced-declaration "opacity: 1;"

@@ -1,0 +1,46 @@
+Dart Sass decodes the escapes of a function name before it compares it with the names it knows:
+those of an if() condition and of what may follow one (_ifGroup and _tryArbitrarySubstitution,
+stylesheet.dart:3292-3395), of @-moz-document (1576-1618, case-sensitive) and of the modifiers of
+@import (1353-1356). Only the -- of a function after another condition is compared as written
+(3376). Dart Sass compiles the first four rules and rejects each later one: a \2d-n() after css(),
+an invalid expression in sass(), in supports() and in the media query after and, an and and an or
+without whitespace after them, and URL().
+-- input --
+a { b: if(\61ttr(c) css(): d); e: if(\2d-f() css(): g); }
+h { i: if(css() v\61r(--j) \69 f(k): l); }
+@-moz-document u\72l(m.n), \75rl-prefix("o"), d\6fmain(p.q), \72 egexp("r") {}
+@import "s.css" s\75pports(t: u) \61nd (v: w);
+x { y: if(css() \2d-n(): z); }
+a { b: if(s\61ss(1 +): c); }
+d { e: if(\61nd(css()): f); }
+g { h: if(\6fr(css()): i); }
+@import "j.css" s\75pports(1 +);
+@import "k.css" \61nd(1 +);
+@-moz-document \55RL(l.m) {}
+-- tree --
+rule 0..57 prelude "a" block 3..56
+  declaration 4..30 name 4..5 "b" prelude "if(\\61ttr(c) css(): d)"
+  declaration 31..55 name 31..32 "e" prelude "if(\\2d-f() css(): g)"
+rule 58..100 prelude "h" block 61..99
+  declaration 62..98 name 62..63 "i" prelude "if(css() v\\61r(--j) \\69 f(k): l)"
+at-rule 101..179 name 101..115 "@-moz-document" prelude "u\\72l(m.n), \\75rl-prefix(\"o\"), d\\6fmain(p.q), \\72 egexp(\"r\")" block 178..178
+at-rule 180..226 name 180..187 "@import" prelude "\"s.css\" s\\75pports(t: u) \\61nd (v: w)"
+rule 227..257 prelude "x" block 230..256
+  declaration 231..255 name 231..232 "y" prelude "if(css() \\2d-n(): z)"
+rule 258..286 prelude "a" block 261..285
+  declaration 262..284 name 262..263 "b" prelude "if(s\\61ss(1 +): c)"
+rule 287..316 prelude "d" block 290..315
+  declaration 291..314 name 291..292 "e" prelude "if(\\61nd(css()): f)"
+rule 317..345 prelude "g" block 320..344
+  declaration 321..343 name 321..322 "h" prelude "if(\\6fr(css()): i)"
+at-rule 346..378 name 346..353 "@import" prelude "\"j.css\" s\\75pports(1 +)"
+at-rule 379..406 name 379..386 "@import" prelude "\"k.css\" \\61nd(1 +)"
+at-rule 407..435 name 407..421 "@-moz-document" prelude "\\55RL(l.m)" block 434..434
+-- errors --
+243..248 invalid-expression "\\2d-n"
+278..279 invalid-expression ")"
+297..302 invalid-expression "\\61nd"
+327..331 invalid-expression "\\6fr"
+376..377 invalid-expression ")"
+404..405 invalid-expression ")"
+422..432 invalid-prelude "\\55RL(l.m)"

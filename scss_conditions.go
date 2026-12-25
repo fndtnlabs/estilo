@@ -46,7 +46,7 @@ func (p *scssParser) mediaQuery() {
 		return
 	}
 
-	if strings.EqualFold(first.plain, notWord) {
+	if asciiEqualFold(first.plain, notWord) {
 		if !p.expectWhitespace() {
 			return
 		}
@@ -73,7 +73,7 @@ func (p *scssParser) mediaType() {
 		return
 	}
 
-	if !strings.EqualFold(second.plain, andWord) && !p.scanKeyword(andWord) {
+	if !asciiEqualFold(second.plain, andWord) && !p.scanKeyword(andWord) {
 		return
 	}
 
@@ -231,7 +231,7 @@ func (p *scssParser) supportsCondition() {
 			return
 		}
 
-		word := strings.ToLower(p.text(p.pos))
+		word := asciiLower(Unescape(p.text(p.pos)))
 		if operator == "" && word == orWord {
 			operator = word
 		} else if operator == "" {
@@ -277,6 +277,7 @@ func (p *scssParser) supportsInParens() {
 		return
 	}
 
+	open := p.pos
 	p.pos++
 	p.skip()
 
@@ -285,8 +286,10 @@ func (p *scssParser) supportsInParens() {
 		p.supportsInParens()
 	case p.kind(p.pos) == OpenParenToken:
 		p.supportsCondition()
-	default:
+	case p.holdsColon(open):
 		p.supportsDeclaration()
+	default:
+		p.supportsAnything()
 	}
 
 	p.expect(CloseParenToken)
@@ -300,7 +303,7 @@ func (p *scssParser) supportsFunction() {
 		return
 	}
 
-	if strings.EqualFold(found.plain, notWord) {
+	if asciiEqualFold(found.plain, notWord) {
 		p.fail(ErrInvalidPrelude, start)
 
 		return
@@ -317,47 +320,66 @@ func (p *scssParser) supportsFunction() {
 	}
 }
 
-func (p *scssParser) supportsDeclaration() {
-	start := p.save()
-	nameStart := p.next(p.pos)
-
-	if p.expression(stopNever) && p.kind(p.pos) == ColonToken {
-		p.pos++
-		p.supportsValue(nameStart)
-
-		return
+func (p *scssParser) holdsColon(open int) bool {
+	if p.colonHolders == nil {
+		p.colonHolders = colonHolders(p.tokens)
 	}
 
-	failure := p.save()
-	p.restore(start)
-
-	if !p.supportsAnything() {
-		return
-	}
-
-	p.rawValue(rawOptions{semicolons: true, noColons: true})
-
-	if p.kind(p.pos) == ColonToken {
-		p.restore(failure)
-
-		if !p.failed {
-			p.fail(ErrInvalidPrelude, p.pos)
-		}
-	}
+	return p.colonHolders[open]
 }
 
-func (p *scssParser) supportsAnything() bool {
-	p.skip()
+func colonHolders(tokens []Token) []bool {
+	holders := make([]bool, len(tokens))
+	opened := []int{}
 
+	for index, token := range tokens {
+		switch {
+		case isOpener(token.Kind):
+			opened = append(opened, index)
+		case len(opened) == 0:
+		case isCloser(token.Kind):
+			opened = opened[:len(opened)-1]
+		case token.Kind == ColonToken:
+			holders[opened[len(opened)-1]] = true
+		default:
+		}
+	}
+
+	return holders
+}
+
+func (p *scssParser) supportsDeclaration() {
+	nameStart := p.pos
+
+	if !p.expression(stopNever) {
+		return
+	}
+
+	if p.kind(p.pos) != ColonToken {
+		p.fail(ErrInvalidPrelude, p.pos)
+
+		return
+	}
+
+	p.pos++
+	p.supportsValue(nameStart)
+}
+
+func (p *scssParser) supportsAnything() {
 	if p.kind(p.pos) == URLToken {
 		p.pos++
+		p.embedded(p.pos - 1)
+		p.rawValue(rawOptions{semicolons: true})
 
-		return p.embedded(p.pos - 1)
+		return
 	}
 
 	found, ok := p.interpolatedIdentifier()
+	if !ok || found.interpolation && found.pieces == 1 && p.supportsOperation() {
+		return
+	}
 
-	return ok && (!found.interpolation || found.pieces != 1 || !p.supportsOperation())
+	p.rawValue(rawOptions{semicolons: true})
 }
 
 func (p *scssParser) supportsValue(nameStart int) {
@@ -380,7 +402,7 @@ func (p *scssParser) supportsOperation() bool {
 	for !p.failed {
 		p.skip()
 
-		word := strings.ToLower(p.text(p.pos))
+		word := asciiLower(Unescape(p.text(p.pos)))
 		if p.kind(p.pos) != IdentToken || operator == "" && word != andWord && word != orWord {
 			break
 		}

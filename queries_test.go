@@ -8,13 +8,13 @@ import (
 	"github.com/fndtnlabs/estilo"
 )
 
-func parse(source string) *estilo.Sheet {
+func parse(source string) *estilo.Document {
 	return estilo.Parse(source, nil)
 }
 
-func lastNode(sheet *estilo.Sheet) *estilo.Node {
+func lastNode(document *estilo.Document) *estilo.Node {
 	var last *estilo.Node
-	for node := range sheet.All() {
+	for node := range document.All() {
 		last = node
 	}
 
@@ -45,8 +45,8 @@ func TestNormalizedDropsCommentsAndCollapsesWhitespace(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			sheet := parse(test.source)
-			if got := sheet.Normalized(sheet.Within); got != test.want {
+			document := parse(test.source)
+			if got := document.Normalized(document.Within); got != test.want {
 				t.Errorf("Normalized(%q) = %q, want %q", test.source, got, test.want)
 			}
 		})
@@ -58,9 +58,9 @@ func TestNormalizedDropsLineComments(t *testing.T) {
 
 	source := "a // b\n\tc"
 	dialect := &estilo.Dialect{LineComments: true}
-	sheet := estilo.Parse(source, dialect)
+	document := estilo.Parse(source, dialect)
 
-	if got := sheet.Normalized(sheet.Within); got != "a c" {
+	if got := document.Normalized(document.Within); got != "a c" {
 		t.Errorf("Normalized(%q) = %q, want %q", source, got, "a c")
 	}
 }
@@ -68,8 +68,8 @@ func TestNormalizedDropsLineComments(t *testing.T) {
 func TestNormalizedClipsTokensToTheSpan(t *testing.T) {
 	t.Parallel()
 
-	sheet := parse("abc  def ghi")
-	if got := sheet.Normalized(estilo.Span{Start: 1, End: 7}); got != "bc de" {
+	document := parse("abc  def ghi")
+	if got := document.Normalized(estilo.Span{Start: 1, End: 7}); got != "bc de" {
 		t.Errorf("Normalized = %q, want %q", got, "bc de")
 	}
 }
@@ -77,9 +77,9 @@ func TestNormalizedClipsTokensToTheSpan(t *testing.T) {
 func TestNormalizedOfAnEmptyOrInvertedSpanIsEmpty(t *testing.T) {
 	t.Parallel()
 
-	sheet := parse("abcdefghij")
+	document := parse("abcdefghij")
 	for _, span := range []estilo.Span{{Start: 3, End: 3}, {Start: 5, End: 3}} {
-		if got := sheet.Normalized(span); got != "" {
+		if got := document.Normalized(span); got != "" {
 			t.Errorf("Normalized(%v) = %q, want it empty", span, got)
 		}
 	}
@@ -88,8 +88,8 @@ func TestNormalizedOfAnEmptyOrInvertedSpanIsEmpty(t *testing.T) {
 func TestCallsOfNoTokensYieldsNothing(t *testing.T) {
 	t.Parallel()
 
-	sheet := parse("")
-	for call := range sheet.Calls(nil) {
+	document := parse("")
+	for call := range document.Calls(nil) {
 		t.Errorf("Calls(nil) yielded %v", call)
 	}
 }
@@ -97,12 +97,12 @@ func TestCallsOfNoTokensYieldsNothing(t *testing.T) {
 func TestIterationStopsWhenTheLoopBreaks(t *testing.T) {
 	t.Parallel()
 
-	sheet := parse(".a { b: f(g(x)) } .c {}")
-	for range sheet.Classes() {
+	document := parse(".a { b: f(g(x)) } .c {}")
+	for range document.Classes() {
 		break
 	}
 
-	for range sheet.Calls(sheet.Tokens) {
+	for range document.Calls(document.Tokens) {
 		break
 	}
 }
@@ -111,9 +111,9 @@ func TestNormalizedLeavesOutTextOutsideTheWindow(t *testing.T) {
 	t.Parallel()
 
 	source := "x /* y */ inside  it z"
-	sheet := estilo.ParseWithin(source, estilo.Span{Start: 2, End: 20}, nil)
+	document := estilo.ParseWithin(source, estilo.Span{Start: 2, End: 20}, nil)
 
-	got := sheet.Normalized(estilo.Span{Start: 0, End: len(source)})
+	got := document.Normalized(estilo.Span{Start: 0, End: len(source)})
 	if got != "inside it" {
 		t.Errorf("Normalized = %q, want %q", got, "inside it")
 	}
@@ -149,11 +149,20 @@ func TestPreludeTextKeepsCustomPropertiesRaw(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			sheet := parse(test.source)
-			if got := sheet.PreludeText(lastNode(sheet)); got != test.want {
+			document := parse(test.source)
+			if got := document.PreludeText(lastNode(document)); got != test.want {
 				t.Errorf("PreludeText in %q = %q, want %q", test.source, got, test.want)
 			}
 		})
+	}
+}
+
+func TestPreludeTextNormalizesAnSCSSPropertyWithAnEscapedDash(t *testing.T) {
+	t.Parallel()
+
+	document := estilo.Parse(`a { \2d-x: a  /* c */ b }`, estilo.SCSS())
+	if got := document.PreludeText(lastNode(document)); got != "a b" {
+		t.Errorf("PreludeText = %q, want %q", got, "a b")
 	}
 }
 
@@ -223,12 +232,12 @@ func TestCallsFindsEveryCallWithItsArguments(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			sheet := parse(test.source)
+			document := parse(test.source)
 
 			var got []string
-			for call := range sheet.Calls(lastNode(sheet).Prelude) {
-				got = append(got, sheet.Text(call.Name)+"|"+sheet.Text(call.Arguments)+"|"+
-					sheet.Text(call.Span))
+			for call := range document.Calls(lastNode(document).Prelude) {
+				got = append(got, document.Text(call.Name)+"|"+document.Text(call.Arguments)+"|"+
+					document.Text(call.Span))
 			}
 
 			if !slices.Equal(got, test.want) {
@@ -264,11 +273,11 @@ func TestClassesSkipsTheChosenPseudoClasses(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			sheet := parse(test.source)
+			document := parse(test.source)
 
 			var got []string
-			for name := range sheet.Classes("global") {
-				got = append(got, sheet.Text(name))
+			for name := range document.Classes("global") {
+				got = append(got, document.Text(name))
 			}
 
 			if !slices.Equal(got, test.want) {
@@ -286,13 +295,13 @@ func TestClassesHaveOffsetsInTheHost(t *testing.T) {
 		Start: strings.Index(host, "module>") + len("module>"),
 		End:   strings.Index(host, "</style>"),
 	}
-	sheet := estilo.ParseWithin(host, within, nil)
+	document := estilo.ParseWithin(host, within, nil)
 
 	want := []estilo.Span{
 		{Start: strings.Index(host, "a{"), End: strings.Index(host, "a{") + 1},
 		{Start: strings.Index(host, "b{"), End: strings.Index(host, "b{") + 1},
 	}
-	if got := slices.Collect(sheet.Classes()); !slices.Equal(got, want) {
+	if got := slices.Collect(document.Classes()); !slices.Equal(got, want) {
 		t.Errorf("Classes = %v, want %v", got, want)
 	}
 }

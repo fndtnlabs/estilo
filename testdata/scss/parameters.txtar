@@ -19,9 +19,9 @@ at-rule 101..124 name 101..107 "@mixin" prelude "o($p-q, $p_q)" block 123..123
 at-rule 125..142 name 125..131 "@mixin" prelude "r($s: )" block 141..141
 at-rule 143..157 name 143..149 "@mixin" prelude "t(u)" block 156..156
 -- errors --
-invalid-prelude 48..49 ","
-invalid-prelude 72..74 "$l"
-invalid-prelude 93..94 ":"
-invalid-prelude 116..120 "$p_q"
-invalid-expression 138..139 ")"
-invalid-prelude 152..153 "u"
+48..49 invalid-prelude ","
+72..74 invalid-prelude "$l"
+93..94 invalid-prelude ":"
+116..120 invalid-prelude "$p_q"
+138..139 invalid-expression ")"
+152..153 invalid-prelude "u"

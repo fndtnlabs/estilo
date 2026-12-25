@@ -1,16 +1,13 @@
 package estilo
 
 import (
-	"slices"
 	"strings"
 	"unicode/utf8"
 )
 
-const byteOrderMark = '\uFEFF'
-
 const (
+	byteOrderMark = '\uFEFF'
 	bytesPerToken = 3
-	asciiCaseBit  = 0x20
 )
 
 type tokenizer struct {
@@ -43,10 +40,8 @@ func tokenize(source string, within Span, dialect *Dialect) ([]Token, []Error) {
 	scanner.source = source[:within.End]
 	scanner.tokens = make([]Token, 0, (within.End-start)/bytesPerToken)
 	scanner.pos = start
-	scanner.consumeAll(dialect.atRules)
-	slices.SortStableFunc(scanner.errors, func(left, right Error) int {
-		return left.Start - right.Start
-	})
+	scanner.consumeAll(dialect.rules.atRules)
+	sortErrors(scanner.errors)
 
 	return scanner.tokens, scanner.errors
 }
@@ -131,8 +126,8 @@ func (t *tokenizer) consumePunctuation(first byte) TokenKind {
 	return punctuationKind(first)
 }
 
-func punctuationKind(char byte) TokenKind {
-	switch char {
+func punctuationKind(character byte) TokenKind {
+	switch character {
 	case '(':
 		return OpenParenToken
 	case ')':
@@ -267,7 +262,7 @@ func (t *tokenizer) consumeReverseSolidus() TokenKind {
 }
 
 func (t *tokenizer) consumeNumeric() TokenKind {
-	end := t.numberEnd(t.pos)
+	end := numberEnd(t.source, t.pos)
 
 	switch {
 	case t.startsIdent(end):
@@ -324,20 +319,20 @@ func (t *tokenizer) consumeURLContents(start int) TokenKind {
 	index := t.whitespaceEnd(t.pos)
 
 	for index < len(t.source) {
-		char := t.source[index]
+		character := t.source[index]
 
 		switch {
-		case char == ')':
+		case character == ')':
 			t.pos = index + 1
 
 			return URLToken
-		case isWhitespaceByte(char):
+		case isWhitespaceByte(character):
 			return t.consumeURLAfterWhitespace(start, index)
 		case t.interpolation && t.startsInterpolation(index):
 			index, _ = t.interpolationEnd(index, true)
 		case t.isBadURLChar(index):
 			return t.consumeBadURL(start, index)
-		case char == '\\':
+		case character == '\\':
 			index = t.escapeEnd(index)
 		default:
 			index++
@@ -348,10 +343,10 @@ func (t *tokenizer) consumeURLContents(start int) TokenKind {
 }
 
 func (t *tokenizer) isBadURLChar(index int) bool {
-	char := t.source[index]
+	character := t.source[index]
 
-	return isBadURLByte(char) || char == '\\' && !t.startsEscape(index) ||
-		t.urlFunctions && char == '$'
+	return isBadURLByte(character) || character == '\\' && !t.startsEscape(index) ||
+		t.urlFunctions && character == '$'
 }
 
 func (t *tokenizer) consumeURLAfterWhitespace(start, index int) TokenKind {
@@ -412,19 +407,19 @@ func (t *tokenizer) consumeString(quote byte) TokenKind {
 	start := t.pos
 
 	for index := start + 1; index < len(t.source); {
-		char := t.source[index]
+		character := t.source[index]
 
 		switch {
-		case char == quote:
+		case character == quote:
 			t.pos = index + 1
 
 			return StringToken
-		case isNewlineByte(char):
+		case isNewlineByte(character):
 			t.report(ErrBadString, start, index)
 			t.pos = index
 
 			return BadStringToken
-		case char == '\\' && index+1 < len(t.source):
+		case character == '\\' && index+1 < len(t.source):
 			_, index = decodeEscape(t.source, index)
 		case t.stringInterpolation && t.startsInterpolation(index):
 			end, closed := t.interpolationEnd(index, true)
@@ -456,9 +451,9 @@ func (t *tokenizer) lineEnd(index int) int {
 
 func (t *tokenizer) identSequenceEnd(index int) int {
 	for index < len(t.source) {
-		char := t.source[index]
+		character := t.source[index]
 
-		if char < utf8.RuneSelf && (char == 0 || isIdent(rune(char))) {
+		if character < utf8.RuneSelf && (character == 0 || isIdent(rune(character))) {
 			index++
 
 			continue
@@ -489,41 +484,6 @@ func (t *tokenizer) escapeEnd(index int) int {
 	_, end := decodeEscape(t.source, index)
 
 	return end
-}
-
-func (t *tokenizer) numberEnd(index int) int {
-	if sign := t.byteAt(index); sign == '+' || sign == '-' {
-		index++
-	}
-
-	index = t.digitsEnd(index)
-
-	if t.byteAt(index) == '.' && isDigit(t.byteAt(index+1)) {
-		index = t.digitsEnd(index + 1)
-	}
-
-	if t.byteAt(index)|asciiCaseBit != 'e' {
-		return index
-	}
-
-	exponent := index + 1
-	if sign := t.byteAt(exponent); sign == '+' || sign == '-' {
-		exponent++
-	}
-
-	if !isDigit(t.byteAt(exponent)) {
-		return index
-	}
-
-	return t.digitsEnd(exponent)
-}
-
-func (t *tokenizer) digitsEnd(index int) int {
-	for index < len(t.source) && isDigit(t.source[index]) {
-		index++
-	}
-
-	return index
 }
 
 func (t *tokenizer) whitespaceEnd(index int) int {
@@ -593,13 +553,13 @@ func (t *tokenizer) isURLName(name string) bool {
 	}
 
 	name = Unescape(name)
-	if equalFoldASCII(name, "url-prefix") {
+	if asciiEqualFold(name, "url-prefix") {
 		return true
 	}
 
 	unvendored := unvendor(name)
 
-	return unvendored != name && equalFoldASCII(unvendored, "url")
+	return unvendored != name && asciiEqualFold(unvendored, "url")
 }
 
 func isURLName(name string) bool {
@@ -611,60 +571,8 @@ func isURLName(name string) bool {
 		name[2]|asciiCaseBit == 'l'
 }
 
-func codePointAt(text string, index int) (rune, int) {
-	char := text[index]
-	if char >= utf8.RuneSelf {
-		return utf8.DecodeRuneInString(text[index:])
-	}
-
-	switch char {
-	case 0:
-		return utf8.RuneError, 1
-	case '\r', '\f':
-		return '\n', whitespaceLength(text, index)
-	default:
-		return rune(char), 1
-	}
-}
-
-func whitespaceLength(text string, index int) int {
-	if index >= len(text) || !isWhitespaceByte(text[index]) {
-		return 0
-	}
-
-	if strings.HasPrefix(text[index:], "\r\n") {
-		return len("\r\n")
-	}
-
-	return 1
-}
-
-func isWhitespaceByte(char byte) bool {
-	return char == ' ' || char == '\t' || isNewlineByte(char)
-}
-
-func isNewlineByte(char byte) bool {
-	return char == '\n' || char == '\r' || char == '\f'
-}
-
 func isWhitespace(codePoint rune) bool {
 	return codePoint == ' ' || codePoint == '\t' || codePoint == '\n'
-}
-
-func isDigit[Char byte | rune](char Char) bool {
-	return '0' <= char && char <= '9'
-}
-
-func isHexDigit(char byte) bool {
-	lower := char | asciiCaseBit
-
-	return isDigit(char) || 'a' <= lower && lower <= 'f'
-}
-
-func isLetter(char byte) bool {
-	lower := char | asciiCaseBit
-
-	return 'a' <= lower && lower <= 'z'
 }
 
 func isIdentStart(codePoint rune) bool {
@@ -711,11 +619,12 @@ func isNonASCIIIdent(codePoint rune) bool {
 	return false
 }
 
-func isBadURLByte(char byte) bool {
-	return char == '"' || char == '\'' || char == '(' || isNonPrintable(char)
+func isBadURLByte(character byte) bool {
+	return character == '"' || character == '\'' || character == '(' || isNonPrintable(character)
 }
 
-func isNonPrintable(char byte) bool {
-	return 0 < char && char <= 0x08 || char == 0x0B || 0x0E <= char && char <= 0x1F ||
-		char == 0x7F
+func isNonPrintable(character byte) bool {
+	return 0 < character && character <= 0x08 || character == 0x0B ||
+		0x0E <= character && character <= 0x1F ||
+		character == 0x7F
 }

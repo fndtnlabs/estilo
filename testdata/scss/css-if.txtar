@@ -28,8 +28,8 @@ rule 223..242 prelude "s" block 226..241
 rule 243..277 prelude "v" block 246..276
   declaration 247..275 name 247..248 "w" prelude "if(css(1): x, css(2): y)"
 -- errors --
-invalid-expression 141..143 "or"
-invalid-expression 168..171 "not"
-invalid-expression 215..216 ":"
-invalid-expression 234..235 ")"
-invalid-expression 270..271 ":"
+141..143 invalid-expression "or"
+168..171 invalid-expression "not"
+215..216 invalid-expression ":"
+234..235 invalid-expression ")"
+270..271 invalid-expression ":"

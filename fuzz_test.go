@@ -3,6 +3,7 @@ package estilo_test
 import (
 	"bufio"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -15,22 +16,27 @@ func FuzzParse(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, source string) {
-		window := fuzzWindow(source)
-
 		for name, dialect := range dialects() {
-			checkSheet(t, estilo.Parse(source, dialect()))
+			for _, within := range []estilo.Span{{End: len(source)}, fuzzWindow(source)} {
+				checkParse(t, source, within, dialect())
 
-			if t.Failed() {
-				t.Fatalf("the whole source fails in dialect %s", name)
-			}
-
-			checkSheet(t, estilo.ParseWithin(source, window, dialect()))
-
-			if t.Failed() {
-				t.Fatalf("the window %v fails in dialect %s", window, name)
+				if t.Failed() {
+					t.Fatalf("the window %v fails in dialect %s", within, name)
+				}
 			}
 		}
 	})
+}
+
+func checkParse(t *testing.T, source string, within estilo.Span, dialect *estilo.Dialect) {
+	t.Helper()
+
+	document := estilo.ParseWithin(source, within, dialect)
+	checkDocument(t, document)
+
+	if !reflect.DeepEqual(estilo.ParseWithin(source, within, dialect), document) {
+		t.Error("a second parse gives another document")
+	}
 }
 
 func fuzzSeeds(tb testing.TB) []string {
@@ -62,7 +68,7 @@ func tokenizerInputs(tb testing.TB) []string {
 
 	inputs := []string{}
 	lines := bufio.NewScanner(strings.NewReader(readTestdata(tb,
-		"css-tokenizer-tests/cases.jsonl")))
+		"conformance/csstokenizer/cases.jsonl")))
 	lines.Buffer(nil, 1<<20)
 
 	for lines.Scan() {
@@ -91,7 +97,7 @@ func parsingInputs(tb testing.TB) []string {
 
 	inputs := []string{}
 
-	for _, path := range testdataPaths(tb, "css-parsing-tests/*.json") {
+	for _, path := range testdataPaths(tb, "conformance/cssparsing/*.json") {
 		var pairs []json.RawMessage
 
 		err := json.Unmarshal([]byte(readTestdata(tb, path)), &pairs)

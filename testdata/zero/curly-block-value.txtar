@@ -12,4 +12,4 @@ rule 0..61 prelude "a" block 3..60
   declaration 29..46 name 29..30 "c" prelude "{}" flag 35..45 "!important"
   rule 47..54 prelude "bar:" block 53..53
 -- errors --
-invalid-declaration 55..58 "baz"
+55..58 invalid-declaration "baz"

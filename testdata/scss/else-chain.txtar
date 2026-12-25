@@ -38,6 +38,6 @@ at-rule 182..192 name 182..187 "@else" prelude "k" block 191..191
 at-rule 193..201 name 193..196 "@if" prelude "l" block 200..200
 at-rule 202..210 name 202..207 "@ELSE" block 209..209
 -- errors --
-misplaced-at-rule 137..145 "@else {}"
-misplaced-at-rule 164..172 "@else {}"
-invalid-prelude 188..189 "k"
+137..145 misplaced-at-rule "@else {}"
+164..172 misplaced-at-rule "@else {}"
+188..189 invalid-prelude "k"

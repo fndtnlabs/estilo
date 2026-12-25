@@ -56,7 +56,7 @@ func TestTokenizeErrors(t *testing.T) {
 
 			_, got := tokenize(test.input, Span{End: len(test.input)}, &Dialect{})
 			if !slices.Equal(got, test.want) {
-				t.Errorf("Tokenize(%q) errors\n got %v\nwant %v", test.input, got, test.want)
+				t.Errorf("tokenize(%q) errors\n got %v\nwant %v", test.input, got, test.want)
 			}
 		})
 	}
@@ -187,12 +187,12 @@ func TestTokenizeOffsets(t *testing.T) {
 
 			tokens, errs := tokenize(test.source, test.within, &Dialect{})
 			if !slices.Equal(tokens, test.want) {
-				t.Errorf("Tokenize(%q, %v)\n got %v\nwant %v", test.source, test.within, tokens,
+				t.Errorf("tokenize(%q, %v)\n got %v\nwant %v", test.source, test.within, tokens,
 					test.want)
 			}
 
 			if !slices.Equal(errs, test.errors) {
-				t.Errorf("Tokenize(%q, %v) errors\n got %v\nwant %v", test.source, test.within,
+				t.Errorf("tokenize(%q, %v) errors\n got %v\nwant %v", test.source, test.within,
 					errs, test.errors)
 			}
 		})
@@ -209,7 +209,7 @@ func TestTokenizeDialectOptions(t *testing.T) {
 		URLFunctions:  true,
 	}
 	plain := *sass
-	plain.atRules = func(name string) atRule {
+	plain.rules.atRules = func(name string) atRule {
 		return atRule{plainStrings: name == "a"}
 	}
 
@@ -280,11 +280,11 @@ func TestTokenizeDialectOptions(t *testing.T) {
 
 			tokens, errs := tokenize(test.source, Span{End: len(test.source)}, test.dialect)
 			if got := describe(test.source, tokens); got != test.want {
-				t.Errorf("Tokenize(%q)\n got %s\nwant %s", test.source, got, test.want)
+				t.Errorf("tokenize(%q)\n got %s\nwant %s", test.source, got, test.want)
 			}
 
 			if !slices.Equal(errs, test.errors) {
-				t.Errorf("Tokenize(%q) errors\n got %v\nwant %v", test.source, errs, test.errors)
+				t.Errorf("tokenize(%q) errors\n got %v\nwant %v", test.source, errs, test.errors)
 			}
 		})
 	}

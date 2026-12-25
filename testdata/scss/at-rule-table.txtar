@@ -37,8 +37,8 @@ rule 131..150 prelude ".o" block 135..149
   at-rule 136..148 name 136..143 "@import" prelude "\"p\""
 at-rule 151..173 name 151..165 "@-moz-document" prelude "url(q)"
 -- errors --
-missing-block 0..9 "@mixin a;"
-missing-block 10..16 "@if b;"
-unexpected-block 17..28 "@use \"c\" {}"
-unexpected-block 29..40 "@debug d {}"
-missing-block 151..173 "@-moz-document url(q);"
+0..9 missing-block "@mixin a;"
+10..16 missing-block "@if b;"
+17..28 unexpected-block "@use \"c\" {}"
+29..40 unexpected-block "@debug d {}"
+151..173 missing-block "@-moz-document url(q);"

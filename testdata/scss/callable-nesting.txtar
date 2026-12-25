@@ -31,8 +31,8 @@ at-rule 163..209 name 163..168 "@each" prelude "$m in n" block 178..208
 at-rule 210..239 name 210..219 "@function" prelude "p()" block 225..238
   at-rule 226..237 name 226..232 "@mixin" prelude "q" block 236..236
 -- errors --
-misplaced-at-rule 77..88 "@mixin g {}"
-misplaced-at-rule 104..132 "@function i() { @return 1; }"
-misplaced-at-rule 147..158 "@mixin l {}"
-misplaced-at-rule 179..207 "@function o() { @return 1; }"
-misplaced-at-rule 226..237 "@mixin q {}"
+77..88 misplaced-at-rule "@mixin g {}"
+104..132 misplaced-at-rule "@function i() { @return 1; }"
+147..158 misplaced-at-rule "@mixin l {}"
+179..207 misplaced-at-rule "@function o() { @return 1; }"
+226..237 misplaced-at-rule "@mixin q {}"

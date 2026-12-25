@@ -1,0 +1,108 @@
+Tailwind throws on a @utility whose unescaped name is neither static nor functional (tailwindcss
+v4.3.5 packages/tailwindcss/src/index.ts:236-253, utilities.ts:6717-6855). Both start with a
+lower-case letter after at most one -; a functional name ends in -* and holds only letters,
+digits, - and _ before it; a static one may also hold one / before its last character, a dot
+after a digit and before a digit or the end, and a last % after a digit.
+-- input --
+@utility tab-4 { a: b }
+@utility -tab_4 { a: b }
+@utility tab-1.5 { a: b }
+@utility tab-1. { a: b }
+@utility tab-50% { a: b }
+@utility tab-1\/2 { a: b }
+@utility tab/a- { a: b }
+@utility tab-* { a: b }
+@utility tab--* { a: b }
+@utility { a: b }
+@utility Tab { a: b }
+@utility --tab { a: b }
+@utility 4-tab { a: b }
+@utility tab- { a: b }
+@utility tab* { a: b }
+@utility tab-*-a { a: b }
+@utility tab-1.5-* { a: b }
+@utility tab.a { a: b }
+@utility tab-% { a: b }
+@utility tab-5%a { a: b }
+@utility tab/ { a: b }
+@utility tab/a/b { a: b }
+@utility tab a { a: b }
+@utility .tab { a: b }
+@utility tab:hover { a: b }
+@utility Tab {}
+.a { @utility Tab { a: b } }
+-- tree --
+at-rule 0..23 name 0..8 "@utility" prelude "tab-4" block 16..22
+  declaration 17..21 name 17..18 "a" prelude "b"
+at-rule 24..48 name 24..32 "@utility" prelude "-tab_4" block 41..47
+  declaration 42..46 name 42..43 "a" prelude "b"
+at-rule 49..74 name 49..57 "@utility" prelude "tab-1.5" block 67..73
+  declaration 68..72 name 68..69 "a" prelude "b"
+at-rule 75..99 name 75..83 "@utility" prelude "tab-1." block 92..98
+  declaration 93..97 name 93..94 "a" prelude "b"
+at-rule 100..125 name 100..108 "@utility" prelude "tab-50%" block 118..124
+  declaration 119..123 name 119..120 "a" prelude "b"
+at-rule 126..152 name 126..134 "@utility" prelude "tab-1\\/2" block 145..151
+  declaration 146..150 name 146..147 "a" prelude "b"
+at-rule 153..177 name 153..161 "@utility" prelude "tab/a-" block 170..176
+  declaration 171..175 name 171..172 "a" prelude "b"
+at-rule 178..201 name 178..186 "@utility" prelude "tab-*" block 194..200
+  declaration 195..199 name 195..196 "a" prelude "b"
+at-rule 202..226 name 202..210 "@utility" prelude "tab--*" block 219..225
+  declaration 220..224 name 220..221 "a" prelude "b"
+at-rule 227..244 name 227..235 "@utility" block 237..243
+  declaration 238..242 name 238..239 "a" prelude "b"
+at-rule 245..266 name 245..253 "@utility" prelude "Tab" block 259..265
+  declaration 260..264 name 260..261 "a" prelude "b"
+at-rule 267..290 name 267..275 "@utility" prelude "--tab" block 283..289
+  declaration 284..288 name 284..285 "a" prelude "b"
+at-rule 291..314 name 291..299 "@utility" prelude "4-tab" block 307..313
+  declaration 308..312 name 308..309 "a" prelude "b"
+at-rule 315..337 name 315..323 "@utility" prelude "tab-" block 330..336
+  declaration 331..335 name 331..332 "a" prelude "b"
+at-rule 338..360 name 338..346 "@utility" prelude "tab*" block 353..359
+  declaration 354..358 name 354..355 "a" prelude "b"
+at-rule 361..386 name 361..369 "@utility" prelude "tab-*-a" block 379..385
+  declaration 380..384 name 380..381 "a" prelude "b"
+at-rule 387..414 name 387..395 "@utility" prelude "tab-1.5-*" block 407..413
+  declaration 408..412 name 408..409 "a" prelude "b"
+at-rule 415..438 name 415..423 "@utility" prelude "tab.a" block 431..437
+  declaration 432..436 name 432..433 "a" prelude "b"
+at-rule 439..462 name 439..447 "@utility" prelude "tab-%" block 455..461
+  declaration 456..460 name 456..457 "a" prelude "b"
+at-rule 463..488 name 463..471 "@utility" prelude "tab-5%a" block 481..487
+  declaration 482..486 name 482..483 "a" prelude "b"
+at-rule 489..511 name 489..497 "@utility" prelude "tab/" block 504..510
+  declaration 505..509 name 505..506 "a" prelude "b"
+at-rule 512..537 name 512..520 "@utility" prelude "tab/a/b" block 530..536
+  declaration 531..535 name 531..532 "a" prelude "b"
+at-rule 538..561 name 538..546 "@utility" prelude "tab a" block 554..560
+  declaration 555..559 name 555..556 "a" prelude "b"
+at-rule 562..584 name 562..570 "@utility" prelude ".tab" block 577..583
+  declaration 578..582 name 578..579 "a" prelude "b"
+at-rule 585..612 name 585..593 "@utility" prelude "tab:hover" block 605..611
+  declaration 606..610 name 606..607 "a" prelude "b"
+at-rule 613..628 name 613..621 "@utility" prelude "Tab" block 627..627
+rule 629..657 prelude ".a" block 633..656
+  at-rule 634..655 name 634..642 "@utility" prelude "Tab" block 648..654
+    declaration 649..653 name 649..650 "a" prelude "b"
+-- errors --
+227..244 invalid-prelude "@utility { a: b }"
+245..266 invalid-prelude "@utility Tab { a: b }"
+267..290 invalid-prelude "@utility --tab { a: b }"
+291..314 invalid-prelude "@utility 4-tab { a: b }"
+315..337 invalid-prelude "@utility tab- { a: b }"
+338..360 invalid-prelude "@utility tab* { a: b }"
+361..386 invalid-prelude "@utility tab-*-a { a: b }"
+387..414 invalid-prelude "@utility tab-1.5-* { a: b }"
+415..438 invalid-prelude "@utility tab.a { a: b }"
+439..462 invalid-prelude "@utility tab-% { a: b }"
+463..488 invalid-prelude "@utility tab-5%a { a: b }"
+489..511 invalid-prelude "@utility tab/ { a: b }"
+512..537 invalid-prelude "@utility tab/a/b { a: b }"
+538..561 invalid-prelude "@utility tab a { a: b }"
+562..584 invalid-prelude "@utility .tab { a: b }"
+585..612 invalid-prelude "@utility tab:hover { a: b }"
+613..628 missing-block "@utility Tab {}"
+613..628 invalid-prelude "@utility Tab {}"
+634..655 misplaced-at-rule "@utility Tab { a: b }"

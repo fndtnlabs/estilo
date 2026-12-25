@@ -10,4 +10,4 @@ rule 0..53 prelude "a" block 3..52
   declaration 4..26 name 4..5 "b" prelude "-webkit-\\75rl(a;b)"
   declaration 27..51 name 27..28 "c" prelude "-webkit-\\5c 75rl(a;b)"
 -- errors --
-invalid-expression 48..49 ";"
+48..49 invalid-expression ";"

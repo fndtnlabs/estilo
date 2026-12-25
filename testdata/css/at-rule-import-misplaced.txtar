@@ -18,6 +18,6 @@ at-rule 82..98 name 82..89 "@import" prelude "\"b.css\""
 at-rule 99..132 name 99..105 "@media" prelude "print" block 113..131
   at-rule 114..130 name 114..121 "@import" prelude "\"c.css\""
 -- errors --
-misplaced-at-rule 48..64 "@import \"a.css\";"
-misplaced-at-rule 82..98 "@import \"b.css\";"
-misplaced-at-rule 114..130 "@import \"c.css\";"
+48..64 misplaced-at-rule "@import \"a.css\";"
+82..98 misplaced-at-rule "@import \"b.css\";"
+114..130 misplaced-at-rule "@import \"c.css\";"

@@ -1,7 +1,7 @@
 package estilo
 
 // Dialect describes how a style language reads differently from CSS Syntax Level 3. The zero
-// value reads CSS with nesting and checks no at-rules; CSS, SCSS and Tailwind return the
+// value reads CSS with nesting and checks no at-rules; [CSS], [SCSS] and [Tailwind] return the
 // presets, which also check where each at-rule stands and the dialect's own grammar. Changing a
 // field of a preset keeps those checks.
 type Dialect struct {
@@ -28,8 +28,13 @@ type Dialect struct {
 	// PropertyHacks reads a name after *, ., : or #, such as *zoom, as a property.
 	PropertyHacks bool
 
-	atRules func(name string) atRule
-	grammar func(sheet *Sheet) []Error
+	rules presetRules
+}
+
+type presetRules struct {
+	atRules        func(name string) atRule
+	grammar        func(document *Document) []Error
+	rawCustomNames bool
 }
 
 const (

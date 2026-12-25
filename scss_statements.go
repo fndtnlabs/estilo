@@ -18,9 +18,9 @@ type scssContext struct {
 	raw            []string
 }
 
-func checkSCSS(sheet *Sheet) []Error {
+func checkSCSS(document *Document) []Error {
 	check := &scssChecker{
-		sheet: sheet,
+		document: document,
 		dialect: Dialect{
 			LineComments:  true,
 			Interpolation: true,
@@ -28,9 +28,9 @@ func checkSCSS(sheet *Sheet) []Error {
 			URLFunctions:  true,
 		},
 	}
-	check.interpolations = newInterpolationReader(sheet.Source, &check.dialect)
+	check.interpolations = newInterpolationReader(document.Source, &check.dialect)
 	check.scratch, check.seen = check.tokenBuffer[:0], check.nameBuffer[:0]
-	check.statements(sheet.Nodes, scssContext{root: true})
+	check.statements(document.Roots, scssContext{root: true})
 
 	return check.errors
 }
@@ -65,7 +65,7 @@ func (c *scssChecker) statements(nodes []Node, around scssContext) {
 }
 
 func (c *scssChecker) comment(node *Node) {
-	text := c.sheet.Source[node.Start:node.End]
+	text := c.document.Source[node.Start:node.End]
 	if !strings.HasPrefix(text, "/*") || !strings.Contains(text, "#{") {
 		return
 	}
@@ -311,7 +311,7 @@ func among(name string, names ...string) bool {
 
 func (c *scssChecker) isCSSFunction(node *Node) bool {
 	return len(node.Prelude) > 0 &&
-		strings.HasPrefix(c.sheet.Source[node.Prelude[0].Start:], "--")
+		strings.HasPrefix(c.document.Source[node.Prelude[0].Start:], "--")
 }
 
 func (c *scssChecker) continuesIf(nodes []Node, index int) bool {
@@ -324,7 +324,7 @@ func (c *scssChecker) continuesIf(nodes []Node, index int) bool {
 		return false
 	}
 
-	between := c.sheet.Tokens[c.index(nodes[previous].End):c.index(nodes[index].Start)]
+	between := c.document.Tokens[c.index(nodes[previous].End):c.index(nodes[index].Start)]
 
 	return !slices.ContainsFunc(between, func(token Token) bool {
 		return !isTrivia(token.Kind)
@@ -356,7 +356,7 @@ func (c *scssChecker) elseIf(node *Node) bool {
 	}
 
 	first := node.Prelude[0]
-	word := c.sheet.Source[first.Start:first.End]
+	word := c.document.Source[first.Start:first.End]
 
 	if first.Kind == FunctionToken {
 		word = strings.TrimSuffix(word, "(")
@@ -364,7 +364,7 @@ func (c *scssChecker) elseIf(node *Node) bool {
 		return false
 	}
 
-	return strings.EqualFold(Unescape(word), "if")
+	return asciiEqualFold(Unescape(word), "if")
 }
 
 func (c *scssChecker) elseRule(node *Node, name string, around scssContext) {

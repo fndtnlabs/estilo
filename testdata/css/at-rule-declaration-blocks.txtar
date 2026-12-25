@@ -61,6 +61,6 @@ at-rule 604..658 name 604..624 "@font-feature-values" prelude "y" block 628..657
     rule 638..654 prelude "c" block 641..653
       declaration 642..652 name 642..647 "color" prelude "red"
 -- errors --
-misplaced-rule 539..555 "a { color: red }"
-misplaced-rule 583..599 "b { color: red }"
-misplaced-rule 638..654 "c { color: red }"
+539..555 misplaced-rule "a { color: red }"
+583..599 misplaced-rule "b { color: red }"
+638..654 misplaced-rule "c { color: red }"

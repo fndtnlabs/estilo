@@ -19,6 +19,6 @@ rule 74..101 prelude "g" block 77..100
 rule 102..129 prelude "i" block 105..128
   at-rule 106..127 name 106..113 "@extend" prelude "j !important"
 -- errors --
-misplaced-at-rule 63..73 "@extend f;"
-invalid-flag 88..89 "!"
-invalid-flag 116..126 "!important"
+63..73 misplaced-at-rule "@extend f;"
+88..89 invalid-flag "!"
+116..126 invalid-flag "!important"

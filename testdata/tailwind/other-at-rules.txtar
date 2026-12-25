@@ -19,4 +19,4 @@ at-rule 78..115 name 78..86 "@variant" prelude "dark" block 93..114
     declaration 99..111 name 99..104 "color" prelude "white"
 at-rule 116..129 name 116..122 "@media" prelude "print"
 -- errors --
-missing-block 116..129 "@media print;"
+116..129 missing-block "@media print;"

@@ -13,4 +13,4 @@ rule 19..29 prelude "e" block 22..28
 at-rule 30..37 name 30..32 "@h" prelude "} i"
 at-rule 38..42 name 38..40 "@j" prelude "k"
 -- errors --
-unmatched-bracket 33..34 "}"
+33..34 unmatched-bracket "}"

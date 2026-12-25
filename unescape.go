@@ -53,7 +53,7 @@ func decodeEscape(text string, start int) (rune, int) {
 
 	digitsEnd := min(index+maxHexDigits, len(text))
 	for ; index < digitsEnd && isHexDigit(text[index]); index++ {
-		value = value*hexBase + strings.IndexByte("0123456789abcdef", text[index]|asciiCaseBit)
+		value = value*hexBase + int(hexDigitValue(text[index]))
 	}
 
 	end := index + whitespaceLength(text, index)
@@ -73,30 +73,8 @@ func namesInclude(names []string, name string) bool {
 	name = Unescape(name)
 
 	return slices.ContainsFunc(names, func(candidate string) bool {
-		return equalFoldASCII(candidate, name)
+		return asciiEqualFold(candidate, name)
 	})
-}
-
-func equalFoldASCII(left, right string) bool {
-	if len(left) != len(right) {
-		return false
-	}
-
-	for index := range len(left) {
-		if asciiLower(rune(left[index])) != asciiLower(rune(right[index])) {
-			return false
-		}
-	}
-
-	return true
-}
-
-func asciiLower(char rune) rune {
-	if char < 'A' || char > 'Z' {
-		return char
-	}
-
-	return char + 'a' - 'A'
 }
 
 func unvendor(name string) string {

@@ -1,27 +1,33 @@
 A @supports condition is not and a condition, or conditions joined by and or by or, never both;
 each is a parenthesized declaration, a parenthesized condition, a function or an interpolation
 (stylesheet.dart:4770-4910). A custom-property declaration needs a value (4902-4905,
-3948-3949). A url() stands where a function or an identifier does. Dart Sass compiles the first
-two rules and rejects each later one.
+3948-3949). A url() stands where a function or an identifier does. Parentheses without a colon of
+their own hold an identifier and any value. Dart Sass compiles the first three rules and rejects each
+later one.
 -- input --
 @supports (a: b) and (not (c: d)) and selector(:e) and (--f: g) and #{$h} {}
 @supports url(a) and (url(b)) {}
+@supports (a b! [c: d]) and (#{e} f! (g: h)) and (#{i} and (j): k) {}
 @supports (a: b) and (c: d) or (e: f) {}
 @supports not {}
 @supports g {}
 @supports (--h:) {}
 @supports (not i) {}
+@supports (j k!: l) {}
 -- tree --
 at-rule 0..76 name 0..9 "@supports" prelude "(a: b) and (not (c: d)) and selector(:e) and (--f: g) and #{$h}" block 75..75
 at-rule 77..109 name 77..86 "@supports" prelude "url(a) and (url(b))" block 108..108
-at-rule 110..150 name 110..119 "@supports" prelude "(a: b) and (c: d) or (e: f)" block 149..149
-at-rule 151..167 name 151..160 "@supports" prelude "not" block 166..166
-at-rule 168..182 name 168..177 "@supports" prelude "g" block 181..181
-at-rule 183..202 name 183..192 "@supports" prelude "(--h:)" block 201..201
-at-rule 203..223 name 203..212 "@supports" prelude "(not i)" block 222..222
+at-rule 110..179 name 110..119 "@supports" prelude "(a b! [c: d]) and (#{e} f! (g: h)) and (#{i} and (j): k)" block 178..178
+at-rule 180..220 name 180..189 "@supports" prelude "(a: b) and (c: d) or (e: f)" block 219..219
+at-rule 221..237 name 221..230 "@supports" prelude "not" block 236..236
+at-rule 238..252 name 238..247 "@supports" prelude "g" block 251..251
+at-rule 253..272 name 253..262 "@supports" prelude "(--h:)" block 271..271
+at-rule 273..293 name 273..282 "@supports" prelude "(not i)" block 292..292
+at-rule 294..316 name 294..303 "@supports" prelude "(j k!: l)" block 315..315
 -- errors --
-invalid-prelude 138..140 "or"
-invalid-prelude 161..164 "not"
-invalid-prelude 178..179 "g"
-invalid-prelude 198..199 ")"
-invalid-prelude 218..219 "i"
+208..210 invalid-prelude "or"
+231..234 invalid-prelude "not"
+248..249 invalid-prelude "g"
+268..269 invalid-prelude ")"
+288..289 invalid-prelude "i"
+308..309 invalid-prelude "!"

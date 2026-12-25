@@ -28,7 +28,7 @@ at-rule 194..240 name 194..200 "@media" prelude "print" block 208..239
   at-rule 209..238 name 209..219 "@font-face" block 221..237
     declaration 222..236 name 222..233 "font-family" prelude "y"
 -- errors --
-misplaced-at-rule 29..63 "@media print { src: url(x.woff2) }"
-misplaced-at-rule 79..90 "@unknown {}"
-misplaced-at-rule 111..145 "@media print { to { opacity: 0 } }"
-misplaced-rule 173..189 "a { color: red }"
+29..63 misplaced-at-rule "@media print { src: url(x.woff2) }"
+79..90 misplaced-at-rule "@unknown {}"
+111..145 misplaced-at-rule "@media print { to { opacity: 0 } }"
+173..189 misplaced-rule "a { color: red }"

@@ -25,9 +25,9 @@ rule 146..166 prelude "j" block 149..165
 rule 167..186 prelude "m" block 170..185
   declaration 171..184 name 171..172 "n" prelude "o" flag 176..183 "!global"
 -- errors --
-invalid-flag 78..86 "!Default"
-invalid-flag 103..113 "!important"
-invalid-expression 123..130 "default"
-invalid-expression 137..144 "default"
-invalid-expression 155..156 "!"
-invalid-expression 176..177 "!"
+78..86 invalid-flag "!Default"
+103..113 invalid-flag "!important"
+123..130 invalid-expression "default"
+137..144 invalid-expression "default"
+155..156 invalid-expression "!"
+176..177 invalid-expression "!"

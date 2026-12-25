@@ -20,9 +20,9 @@ at-rule 163..180 name 163..169 "@media" prelude "(k) and" block 179..179
 at-rule 181..210 name 181..187 "@media" prelude "(1px < width > 2px)" block 209..209
 at-rule 211..236 name 211..217 "@media" prelude "(width > = 1px)" block 235..235
 -- errors --
-invalid-prelude 108..109 "("
-invalid-prelude 134..136 "or"
-invalid-prelude 156..157 "("
-invalid-prelude 174..177 "and"
-invalid-expression 201..202 ">"
-invalid-expression 227..228 "="
+108..109 invalid-prelude "("
+134..136 invalid-prelude "or"
+156..157 invalid-prelude "("
+174..177 invalid-prelude "and"
+201..202 invalid-expression ">"
+227..228 invalid-expression "="

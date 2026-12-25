@@ -52,7 +52,7 @@ rule 259..479 prelude ".a" block 263..478
   at-rule 437..477 name 437..447 "@container" prelude "(width > 40em)" block 464..476
     declaration 465..475 name 465..470 "color" prelude "red"
 -- errors --
-misplaced-declaration 16..27 "color: red;"
-misplaced-declaration 91..100 "margin: 0"
-misplaced-declaration 119..129 "padding: 0"
-misplaced-declaration 150..160 "opacity: 0"
+16..27 misplaced-declaration "color: red;"
+91..100 misplaced-declaration "margin: 0"
+119..129 misplaced-declaration "padding: 0"
+150..160 misplaced-declaration "opacity: 0"
