@@ -102,10 +102,6 @@ func digitsEnd(text string, index int) int {
 	return index
 }
 
-func isLetter(character byte) bool {
-	return 'a' <= character && character <= 'z' || 'A' <= character && character <= 'Z'
-}
-
 func asciiLower(name string) string {
 	for index := range len(name) {
 		if 'A' <= name[index] && name[index] <= 'Z' {

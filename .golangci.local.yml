@@ -13,9 +13,3 @@ linters:
           - gocyclo
           - revive
         text: "cyclomatic.*\\bcssAtRule\\b"
-      - path: ^scss_statements\.go$
-        linters:
-          - cyclop
-          - gocyclo
-          - revive
-        text: "cyclomatic.*\\bruleFor\\b"

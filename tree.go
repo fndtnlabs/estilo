@@ -69,8 +69,6 @@ type Document struct {
 	Roots []Node
 	// Errors holds the syntax errors sorted by start.
 	Errors []Error
-
-	rawCustomNames bool
 }
 
 // All yields every node of the document in source order, each before its children.

@@ -38,7 +38,7 @@ func Tailwind() *Dialect {
 func tailwindAtRules(css func(name string) atRule) func(name string) atRule {
 	return func(name string) atRule {
 		switch name {
-		case importName, "reference":
+		case "import", "reference":
 			return atRule{}
 		case "utility":
 			return atRule{block: blockRequired, placement: placedAtTopLevel}

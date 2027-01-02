@@ -1,0 +1,37 @@
+CSS Syntax Level 3 keeps the original text of a custom property's value, where // is two delims,
+so the ; after it still ends the value; brackets nest, and the value ends at a ; or } outside
+them. Inside an interpolation // is a comment again. \2d-l is the custom property --l, because
+a name is compared after its escapes are decoded. The name of a custom property holds
+interpolations, and a name that no colon follows starts a selector.
+-- input --
+a {
+  --x: a // b;
+  --y: #{1 // c
+  } // d;
+  --z: { e // f } // g;
+  --w: (h; i) // j;
+  \2d-l: m // n;
+  --#{o}-#{p}1 : (q] // r;) // s;
+  --t.u { v: w // x
+  }
+  --y z { a: b // c
+  }
+  k: l;
+}
+-- tree --
+rule 0..197 prelude "a" block 3..196
+  declaration 6..18 name 6..9 "--x" prelude "a // b"
+  declaration 21..44 name 21..24 "--y" prelude "#{1 // c\n  } // d"
+  declaration 47..68 name 47..50 "--z" prelude "{ e // f } // g"
+  declaration 71..88 name 71..74 "--w" prelude "(h; i) // j"
+  declaration 91..105 name 91..96 "\\2d-l" prelude "m // n"
+  declaration 108..139 name 108..120 "--#{o}-#{p}1" prelude "(q] // r;) // s"
+  rule 142..163 prelude "--t.u" block 149..162
+    declaration 150..154 name 150..151 "v" prelude "w"
+    comment 155..159
+  rule 166..187 prelude "--y z" block 173..186
+    declaration 174..178 name 174..175 "a" prelude "b"
+    comment 179..183
+  declaration 190..195 name 190..191 "k" prelude "l"
+-- errors --
+125..126 unmatched-bracket "]"

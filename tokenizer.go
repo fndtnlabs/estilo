@@ -11,23 +11,21 @@ const (
 )
 
 type tokenizer struct {
-	source              string
-	tokens              []Token
-	errors              []Error
-	scans               []scan
-	scanned             map[int]int
-	sinks               []int
-	pos                 int
-	nesting             int
-	lineComments        bool
-	interpolation       bool
-	stringInterpolation bool
-	variables           bool
-	urlFunctions        bool
-	trailingEscapes     bool
-	quiet               bool
-	raw                 bool
-	tooDeep             bool
+	source          string
+	tokens          []Token
+	errors          []Error
+	scans           []scan
+	scanned         map[int]int
+	sinks           []int
+	pos             int
+	nesting         int
+	lineComments    bool
+	interpolation   bool
+	variables       bool
+	urlFunctions    bool
+	trailingEscapes bool
+	raw             bool
+	tooDeep         bool
 }
 
 func tokenize(source string, within Span, dialect *Dialect) ([]Token, []Error) {
@@ -36,30 +34,25 @@ func tokenize(source string, within Span, dialect *Dialect) ([]Token, []Error) {
 		start += len(string(byteOrderMark))
 	}
 
-	scanner := newTokenizer(dialect)
-	scanner.source = source[:within.End]
-	scanner.tokens = make([]Token, 0, (within.End-start)/bytesPerToken)
-	scanner.pos = start
-	scanner.consumeAll(dialect.rules.atRules)
+	scanner := tokenizer{
+		source:          source[:within.End],
+		tokens:          make([]Token, 0, (within.End-start)/bytesPerToken),
+		pos:             start,
+		lineComments:    dialect.LineComments,
+		interpolation:   dialect.Interpolation,
+		variables:       dialect.Variables,
+		urlFunctions:    dialect.URLFunctions,
+		trailingEscapes: dialect.TrailingEscapes,
+	}
+	scanner.consumeAll()
 	sortErrors(scanner.errors)
 
 	return scanner.tokens, scanner.errors
 }
 
-func newTokenizer(dialect *Dialect) tokenizer {
-	return tokenizer{
-		lineComments:        dialect.LineComments,
-		interpolation:       dialect.Interpolation,
-		stringInterpolation: dialect.Interpolation,
-		variables:           dialect.Variables,
-		urlFunctions:        dialect.URLFunctions,
-		trailingEscapes:     dialect.TrailingEscapes,
-	}
-}
-
-func (t *tokenizer) consumeAll(atRules func(name string) atRule) {
-	if t.lineComments || t.interpolation {
-		t.tokenizeStatements(atRules)
+func (t *tokenizer) consumeAll() {
+	if t.lineComments {
+		t.tokenizeStatements()
 
 		return
 	}
@@ -421,7 +414,7 @@ func (t *tokenizer) consumeString(quote byte) TokenKind {
 			return BadStringToken
 		case character == '\\' && index+1 < len(t.source):
 			_, index = decodeEscape(t.source, index)
-		case t.stringInterpolation && t.startsInterpolation(index):
+		case t.interpolation && t.startsInterpolation(index):
 			end, closed := t.interpolationEnd(index, true)
 			if !closed {
 				t.pos = end

@@ -156,7 +156,7 @@ func unfinishedName(code estilo.ErrorCode) string {
 		estilo.ErrNestingTooDeep, estilo.ErrUnclosedBlock, estilo.ErrUnmatchedBracket,
 		estilo.ErrMisplacedAtRule, estilo.ErrMisplacedDeclaration, estilo.ErrMisplacedRule,
 		estilo.ErrMissingBlock, estilo.ErrUnexpectedBlock, estilo.ErrUnclosedInterpolation,
-		estilo.ErrInvalidExpression, estilo.ErrInvalidPrelude, estilo.ErrInvalidFlag:
+		estilo.ErrInvalidPrelude:
 	}
 
 	return ""

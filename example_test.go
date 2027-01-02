@@ -42,20 +42,6 @@ func ExampleParse_css() {
 	// invalid-rule at 65: $size: 1px
 }
 
-func ExampleParse_scss() {
-	document := estilo.Parse(`$size: 1px !default; // the thinnest line
-@mixin line($color) { border: $size solid $color; }`, estilo.SCSS())
-
-	for node := range document.All() {
-		fmt.Printf("%s %q %q\n", node.Kind, document.Text(node.Name), document.PreludeText(node))
-	}
-	// Output:
-	// declaration "$size" "1px"
-	// comment "" ""
-	// at-rule "@mixin" "line($color)"
-	// declaration "border" "$size solid $color"
-}
-
 func ExampleParse_tailwind() {
 	document := estilo.Parse(`@theme { --color-*: initial; --color-accent: red }
 @theme { color: red }`, estilo.Tailwind())
@@ -74,6 +60,48 @@ func ExampleParse_tailwind() {
 	// --color-accent: red
 	// color: red
 	// misplaced-declaration at 60: color: red
+}
+
+func ExampleDialect() {
+	document := estilo.Parse(`$size: 1px !default; // the thinnest line
+.card-#{$side} {
+  *zoom: 1;
+  font: { family: x }
+  background: url($folder + "a.png")
+};
+$mark: \`, &estilo.Dialect{
+		TopLevelSemicolons: true,
+		LineComments:       true,
+		Interpolation:      true,
+		Variables:          true,
+		URLFunctions:       true,
+		TrailingEscapes:    true,
+		Flags:              []string{"default"},
+		NestedProperties:   true,
+		PropertyHacks:      true,
+	})
+
+	for node := range document.All() {
+		fmt.Printf("%s %q %q", node.Kind, document.Text(node.Name), document.PreludeText(node))
+
+		for _, flag := range node.Flags {
+			fmt.Printf(" %q", document.Text(flag))
+		}
+
+		fmt.Println()
+	}
+
+	fmt.Println(len(document.Errors), "errors")
+	// Output:
+	// declaration "$size" "1px" "!default"
+	// comment "" ""
+	// rule "" ".card-#{$side}"
+	// declaration "*zoom" "1"
+	// declaration "font" ""
+	// declaration "family" "x"
+	// declaration "background" "url($folder + \"a.png\")"
+	// declaration "$mark" "\\"
+	// 0 errors
 }
 
 func ExampleDocument_Calls() {

@@ -19,7 +19,7 @@ func cssAtRule(name string) atRule {
 	switch asciiLower(Unescape(name)) {
 	case "charset":
 		return atRule{block: blockForbidden, placement: placedFirst}
-	case importName:
+	case "import":
 		return atRule{block: blockForbidden, placement: placedAtTopLevel, order: orderLeading + 1}
 	case "namespace":
 		return atRule{block: blockForbidden, placement: placedAtTopLevel, order: orderLeading}
@@ -29,7 +29,7 @@ func cssAtRule(name string) atRule {
 			order:          orderOrdinary,
 			statementOrder: orderInterleaved,
 		}
-	case "media", supportsName, "container", "starting-style":
+	case "media", "supports", "container", "starting-style":
 		return atRule{block: blockRequired, contents: contentsInherited, order: orderOrdinary}
 	case "scope":
 		return atRule{block: blockRequired, order: orderOrdinary}

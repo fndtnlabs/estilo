@@ -2,9 +2,9 @@ Tailwind 4.3.5 accepts a ] that closes nothing and a [ left open outside custom-
 as its parser pairs only {} and () there (".a { b: c] }", ".a { b: [c; }" and ".a[x { b: c }"
 compile); inside a custom-property value it pairs [] too, rejecting ".a { --x: [a; }" ("Missing
 closing }") but accepting a ) or ] that closes nothing ("--x: a);" compiles). CSS Syntax 3 keeps
-them in the value or prelude and Dart Sass rejects them. estilo reports them in every dialect, which is
-deliberately stricter than Tailwind, so that no error means the ED, Tailwind
-and Sass all accept the sheet.
+a ] in the value or prelude and reads the rest of the sheet into an open [. estilo reports both in
+every dialect, which is deliberately stricter than Tailwind, so that no error means that the ED and
+Tailwind read the sheet alike.
 -- input --
 .a { b: c] }
 .b { c: [d; }

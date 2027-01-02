@@ -1,0 +1,11 @@
+Without Dialect.TopLevelDeclarations everything but a variable declaration is a qualified rule at
+the top level, so color: red; is an invalid rule. A ; ends a top-level statement, so the rule
+after it survives.
+-- input --
+color: red;
+a { b: c }
+-- tree --
+rule 12..22 prelude "a" block 15..21
+  declaration 16..20 name 16..17 "b" prelude "c"
+-- errors --
+0..10 invalid-rule "color: red"

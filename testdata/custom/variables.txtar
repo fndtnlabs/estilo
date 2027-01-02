@@ -1,0 +1,22 @@
+A variable declaration is a $name, a colon and a value, at the top level, nested, and in a block
+that admits only rules (@keyframes). Its name spans the variable, and its trailing flags are split
+off.
+-- input --
+$a: 1 !default !global;
+$b_c: math.$pi;
+a {
+  $d: (e: f, g: h) !default;
+  i: $a;
+}
+@keyframes j { $k: 1; to { l: $k } }
+-- tree --
+declaration 0..23 name 0..2 "$a" prelude "1" flag 6..14 "!default" flag 15..22 "!global"
+declaration 24..39 name 24..28 "$b_c" prelude "math.$pi"
+rule 40..83 prelude "a" block 43..82
+  declaration 46..72 name 46..48 "$d" prelude "(e: f, g: h)" flag 63..71 "!default"
+  declaration 75..81 name 75..76 "i" prelude "$a"
+at-rule 84..120 name 84..94 "@keyframes" prelude "j" block 98..119
+  declaration 99..105 name 99..101 "$k" prelude "1"
+  rule 106..118 prelude "to" block 110..117
+    declaration 111..116 name 111..112 "l" prelude "$k"
+-- errors --

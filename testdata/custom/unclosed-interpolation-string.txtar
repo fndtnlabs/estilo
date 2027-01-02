@@ -1,0 +1,9 @@
+A string whose interpolation the source ends inside reports the interpolation, not the string.
+-- input --
+a { b: "c#{d
+-- tree --
+rule 0..13 prelude "a" block 3..13
+  declaration 4..13 name 4..5 "b" prelude "\"c#{d\n"
+-- errors --
+2..3 unclosed-block "{"
+9..11 unclosed-interpolation "#{"

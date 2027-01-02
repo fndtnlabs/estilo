@@ -202,15 +202,11 @@ func TestTokenizeOffsets(t *testing.T) {
 func TestTokenizeDialectOptions(t *testing.T) {
 	t.Parallel()
 
-	sass := &Dialect{
+	extended := &Dialect{
 		LineComments:  true,
 		Interpolation: true,
 		Variables:     true,
 		URLFunctions:  true,
-	}
-	plain := *sass
-	plain.rules.atRules = func(name string) atRule {
-		return atRule{plainStrings: name == "a"}
 	}
 
 	tests := []struct {
@@ -225,19 +221,23 @@ func TestTokenizeDialectOptions(t *testing.T) {
 			want: `ident"a" | whitespace | delim"/" | delim"/" | whitespace | ` +
 				`ident"b" | whitespace | ident"c"`,
 		},
-		{dialect: sass, source: "a // b\nc", want: `ident"a" | whitespace | line-comment"// b" | ` +
-			`whitespace | ident"c"`},
-		{dialect: sass, source: `"a//b" url(c//d)`, want: `string"\"a//b\"" | whitespace | ` +
+		{
+			dialect: extended,
+			source:  "a // b\nc",
+			want: `ident"a" | whitespace | line-comment"// b" | ` +
+				`whitespace | ident"c"`,
+		},
+		{dialect: extended, source: `"a//b" url(c//d)`, want: `string"\"a//b\"" | whitespace | ` +
 			`url"url(c//d)"`},
 		{
-			dialect: sass,
+			dialect: extended,
 			source:  "{--x: a // b; c: d // e\n}",
 			want: `{ | ident"--x" | colon | whitespace | ident"a" | whitespace | delim"/" | delim"/" | ` +
 				`whitespace | ident"b" | semicolon | whitespace | ident"c" | colon | whitespace | ` +
 				`ident"d" | whitespace | line-comment"// e" | whitespace | }`,
 		},
 		{
-			dialect: sass,
+			dialect: extended,
 			source:  "--#{$a} : (b // c) #{d // e\n} // f",
 			want: `ident"--" | interpolation | variable"$a" | } | whitespace | colon | whitespace | ( | ` +
 				`ident"b" | whitespace | delim"/" | delim"/" | whitespace | ident"c" | ) | whitespace | ` +
@@ -245,32 +245,26 @@ func TestTokenizeDialectOptions(t *testing.T) {
 				`whitespace | delim"/" | delim"/" | whitespace | ident"f"`,
 		},
 		{
-			dialect: sass,
+			dialect: extended,
 			source:  "a: #{--x: b // c\n}",
 			want: `ident"a" | colon | whitespace | interpolation | ident"--x" | colon | whitespace | ` +
 				`ident"b" | whitespace | line-comment"// c" | whitespace | }`,
 		},
-		{dialect: sass, source: `#{a}-b "c#{"}"}d"`, want: `interpolation | ident"a" | } | ` +
+		{dialect: extended, source: `#{a}-b "c#{"}"}d"`, want: `interpolation | ident"a" | } | ` +
 			`ident"-b" | whitespace | string"\"c#{\"}\"}d\""`},
-		{dialect: sass, source: "url(#{a}/b) url($c) url(d e)", want: `url"url(#{a}/b)" | ` +
+		{dialect: extended, source: "url(#{a}/b) url($c) url(d e)", want: `url"url(#{a}/b)" | ` +
 			`whitespace | function"url(" | variable"$c" | ) | whitespace | function"url(" | ` +
 			`ident"d" | whitespace | ident"e" | )`},
-		{dialect: sass, source: "$a-b ns.$c $1 $", want: `variable"$a-b" | whitespace | ` +
+		{dialect: extended, source: "$a-b ns.$c $1 $", want: `variable"$a-b" | whitespace | ` +
 			`ident"ns" | delim"." | variable"$c" | whitespace | delim"$" | number"1" | whitespace | ` +
 			`delim"$"`},
 		{
-			dialect: sass,
+			dialect: extended,
 			source:  `"a#{b`,
 			want:    `string"\"a#{b"`,
 			errors: []Error{
 				{Span: Span{Start: 2, End: 4}, Code: ErrUnclosedInterpolation},
 			},
-		},
-		{
-			dialect: &plain,
-			source:  `@a "b#{", (c, "d#{e}") "f#{g}";`,
-			want: `at-keyword | whitespace | string"\"b#{\"" | comma | whitespace | ( | ident"c" | ` +
-				`comma | whitespace | string"\"d#{e}\"" | ) | whitespace | string"\"f#{g}\"" | semicolon`,
 		},
 	}
 

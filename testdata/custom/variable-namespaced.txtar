@@ -1,0 +1,15 @@
+ns.$x: v is a variable declaration wherever a declaration may stand, the top level and a
+nested-property block included. Its name spans the namespace and the variable.
+-- input --
+math.$pi: 1;
+a {
+  b: {
+    math.$pi: 2;
+  }
+}
+-- tree --
+declaration 0..12 name 0..8 "math.$pi" prelude "1"
+rule 13..46 prelude "a" block 16..45
+  declaration 19..44 name 19..20 "b" block 23..43
+    declaration 28..40 name 28..36 "math.$pi" prelude "2"
+-- errors --

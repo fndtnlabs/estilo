@@ -1,0 +1,12 @@
+An unquoted url( whose interpolation the source ends inside is a function token, so the
+interpolation and the brackets that stay open are reported.
+-- input --
+a { b: url(c#{d)
+-- tree --
+rule 0..16 prelude "a" block 3..16
+  declaration 4..16 name 4..5 "b" prelude "url(c#{d)"
+-- errors --
+2..3 unclosed-block "{"
+7..11 unclosed-block "url("
+12..14 unclosed-interpolation "#{"
+15..16 unmatched-bracket ")"

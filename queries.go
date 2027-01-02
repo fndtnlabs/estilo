@@ -99,7 +99,7 @@ func (d *Document) PreludeText(node *Node) string {
 
 func (d *Document) isCustomProperty(name Span) bool {
 	text := d.Text(name)
-	if !d.rawCustomNames && strings.IndexByte(text, '\\') >= 0 {
+	if strings.IndexByte(text, '\\') >= 0 {
 		text = Unescape(text)
 	}
 

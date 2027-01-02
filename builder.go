@@ -18,21 +18,20 @@ const (
 )
 
 type builder struct {
-	document        *Document
-	source          string
-	tokens          []Token
-	dialect         *Dialect
-	errors          []Error
-	openers         []int
-	blockEnds       []int
-	scratch         []Node
-	nodeChunk       []Node
-	spanChunk       []Span
-	pos             int
-	depth           int
-	rawDeclarations []string
-	tooDeep         bool
-	properties      bool
+	document   *Document
+	source     string
+	tokens     []Token
+	dialect    *Dialect
+	errors     []Error
+	openers    []int
+	blockEnds  []int
+	scratch    []Node
+	nodeChunk  []Node
+	spanChunk  []Span
+	pos        int
+	depth      int
+	tooDeep    bool
+	properties bool
 }
 
 func build(document *Document, dialect *Dialect, tooDeep bool) []Error {
@@ -193,7 +192,7 @@ func (b *builder) consumeDeclaration() bool {
 	var found value
 
 	switch {
-	case !variable && b.isRaw(node.Name):
+	case !variable && b.document.isCustomProperty(node.Name):
 		found = b.consumeRawValue()
 	case b.dialect.NestedProperties && !variable:
 		return b.consumePropertyValue(&node)
@@ -270,11 +269,6 @@ func (b *builder) keepValue(node *Node, found *value) {
 		node.Flags[index] = Span{Start: b.tokens[bang].Start, End: b.tokens[name].End}
 		bang = b.nextSignificant(name + 1)
 	}
-}
-
-func (b *builder) isRaw(name Span) bool {
-	return b.document.isCustomProperty(name) ||
-		namesInclude(b.rawDeclarations, b.source[name.Start:name.End])
 }
 
 func (b *builder) consumeNestedProperties(node *Node) {
@@ -591,15 +585,7 @@ func (b *builder) consumeAtRule() {
 
 		if kind == OpenCurlyToken {
 			node.Prelude = b.trimmed(preludeStart, b.pos)
-			rule := b.atRule(name)
-			raw := b.rawDeclarations
-
-			if rule.rawDeclarations != nil {
-				b.rawDeclarations = rule.rawDeclarations
-			}
-
-			b.consumeBlock(&node, b.properties && rule.contents == contentsInherited)
-			b.rawDeclarations = raw
+			b.consumeBlock(&node, b.properties && b.contentsOf(name) == contentsInherited)
 			b.scratch = append(b.scratch, node)
 
 			return
@@ -657,12 +643,12 @@ func (b *builder) consumeRulePrelude(stopAtSemicolon bool) (int, bool) {
 	}
 }
 
-func (b *builder) atRule(name Span) atRule {
+func (b *builder) contentsOf(name Span) blockContents {
 	if b.dialect.rules.atRules == nil {
-		return atRule{}
+		return contentsMixed
 	}
 
-	return b.dialect.rules.atRules(b.source[name.Start+len("@") : name.End])
+	return b.dialect.rules.atRules(b.source[name.Start+len("@") : name.End]).contents
 }
 
 func (b *builder) consumeBlock(node *Node, properties bool) {

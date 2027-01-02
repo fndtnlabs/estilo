@@ -44,12 +44,9 @@ func BenchmarkParse(b *testing.B) {
 }
 
 func presetOf(path string) func() *estilo.Dialect {
-	switch {
-	case strings.HasSuffix(path, ".tailwind.css"):
+	if strings.HasSuffix(path, ".tailwind.css") {
 		return estilo.Tailwind
-	case filepath.Ext(path) == ".scss":
-		return estilo.SCSS
-	default:
-		return estilo.CSS
 	}
+
+	return estilo.CSS
 }

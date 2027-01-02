@@ -1,0 +1,9 @@
+With Dialect.TrailingEscapes a \ that ends the input is U+FFFD without an error, where CSS Syntax
+Level 3 calls it a parse error, so b\ is an identifier.
+-- input without newline --
+@a b;
+$a: b\
+-- tree --
+at-rule 0..5 name 0..2 "@a" prelude "b"
+declaration 6..12 name 6..8 "$a" prelude "b\\"
+-- errors --

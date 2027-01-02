@@ -116,12 +116,11 @@ func TestNestingTooDeepInInterpolations(t *testing.T) {
 
 	const levels = 600
 
-	sass := &estilo.Dialect{LineComments: true, Interpolation: true, URLFunctions: true}
 	deep := strings.Repeat(`#{"`, levels) + strings.Repeat(`"}`, levels)
 
 	for _, tail := range []string{")", " x)"} {
 		source := "a{b:url(" + deep + tail + "}"
-		document := estilo.Parse(source, sass)
+		document := estilo.Parse(source, custom())
 
 		count := 0
 

@@ -157,15 +157,6 @@ func TestPreludeTextKeepsCustomPropertiesRaw(t *testing.T) {
 	}
 }
 
-func TestPreludeTextNormalizesAnSCSSPropertyWithAnEscapedDash(t *testing.T) {
-	t.Parallel()
-
-	document := estilo.Parse(`a { \2d-x: a  /* c */ b }`, estilo.SCSS())
-	if got := document.PreludeText(lastNode(document)); got != "a b" {
-		t.Errorf("PreludeText = %q, want %q", got, "a b")
-	}
-}
-
 func TestCallsFindsEveryCallWithItsArguments(t *testing.T) {
 	t.Parallel()
 

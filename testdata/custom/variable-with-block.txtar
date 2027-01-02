@@ -1,0 +1,9 @@
+A { ends the value of a variable, so $b: c { d: e } is no declaration, and a statement that starts
+with a variable is no rule: it is dropped through its block as an invalid declaration.
+-- input --
+a { $b: c { d: e } f: g }
+-- tree --
+rule 0..25 prelude "a" block 3..24
+  declaration 19..23 name 19..20 "f" prelude "g"
+-- errors --
+4..18 invalid-declaration "$b: c { d: e }"

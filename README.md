@@ -1,9 +1,9 @@
 <div align="center">
   <h1>estilo</h1>
-  <p>A strict Go parser for CSS, SCSS and Tailwind CSS with exact byte offsets.</p>
+  <p>A strict Go parser for CSS and Tailwind CSS with exact byte offsets.</p>
 </div>
 
-**estilo** parses CSS, SCSS and Tailwind CSS into a tree with exact byte offsets, for tools such as linters and formatters. Each dialect **follows its reference**, read from source: the CSS Syntax Level 3 Editor's Draft, Dart Sass 1.108.2 and Tailwind CSS 4.3.5. Input the reference rejects reports an error, and input it accepts reports none, except where estilo is deliberately stricter so that a sheet without errors is valid in every dialect. estilo checks syntax only: it does not validate properties, compile Sass or evaluate expressions, and it has no dependencies outside the standard library.
+**estilo** parses CSS and Tailwind CSS into a tree with exact byte offsets, for tools such as linters and formatters. Each dialect **follows its reference**, read from source: the CSS Syntax Level 3 Editor's Draft and Tailwind CSS 4.3.5. Input the reference rejects reports an error, and input it accepts reports none, except where estilo is deliberately stricter so that a sheet without errors is valid in every dialect. estilo checks syntax only: it does not validate properties, and it has no dependencies outside the standard library.
 
 ## Getting Started
 
@@ -47,9 +47,11 @@ misplaced-at-rule "@import \"theme.css\";"
 
 `ParseWithin` reads a window of a larger file, such as the body of a `<style>` element, and keeps offsets in that file.
 
+For another syntax, such as `//` comments, `$variables`, `#{…}` interpolation or nested properties, set the fields of a `Dialect` of your own.
+
 ## Documentation
 
-The [package documentation](https://pkg.go.dev/github.com/fndtnlabs/estilo) covers windows of a host file, function calls, class selectors and the error codes. [AGENTS.md](AGENTS.md) describes the code invariants and the commands, and [NOTICE.md](NOTICE.md) lists the conformance suites that CSS and SCSS are checked against, with their pins and licenses.
+The [package documentation](https://pkg.go.dev/github.com/fndtnlabs/estilo) covers windows of a host file, dialects of your own, function calls, class selectors and the error codes. [AGENTS.md](AGENTS.md) describes the code invariants and the commands, and [NOTICE.md](NOTICE.md) lists the conformance suites that CSS is checked against, with their pins and licenses.
 
 ## License
 

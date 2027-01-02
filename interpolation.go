@@ -1,12 +1,9 @@
 package estilo
 
-const interpolationTokens = 16
-
 type scan struct {
 	items  []scanItem
 	start  int
 	end    int
-	window int
 	closed bool
 }
 
@@ -43,8 +40,8 @@ func (t *tokenizer) interpolationEnd(index int, reportUnclosed bool) (int, bool)
 	found, ok := t.scanned[index]
 
 	switch {
-	case ok && t.scans[found].holdsIn(len(t.source)):
-	case t.nesting == 0 && !t.quiet:
+	case ok:
+	case t.nesting == 0:
 		return t.scanOutermostInterpolation(index)
 	case t.nesting >= maxNesting:
 		found = t.tooDeepInterpolation(index)
@@ -58,7 +55,7 @@ func (t *tokenizer) interpolationEnd(index int, reportUnclosed bool) (int, bool)
 }
 
 func (t *tokenizer) tooDeepInterpolation(index int) int {
-	if !t.tooDeep && !t.quiet {
+	if !t.tooDeep {
 		t.tooDeep = true
 		t.report(ErrNestingTooDeep, index, index+len("#{"))
 	}
@@ -71,7 +68,7 @@ func (t *tokenizer) tooDeepInterpolation(index int) int {
 
 func (t *tokenizer) newScan(index int) int {
 	found := len(t.scans)
-	t.scans = append(t.scans, scan{start: index, window: len(t.source)})
+	t.scans = append(t.scans, scan{start: index})
 
 	if t.scanned == nil {
 		t.scanned = map[int]int{}
@@ -102,17 +99,13 @@ func (t *tokenizer) scanInterpolation(index int) int {
 	return found
 }
 
-func (s *scan) holdsIn(window int) bool {
-	return s.closed && s.end <= window || s.window == window
-}
-
 func (t *tokenizer) scanInterpolationBody(index int) (int, bool) {
-	pos, raw, stringInterpolation := t.pos, t.raw, t.stringInterpolation
-	t.pos, t.raw, t.stringInterpolation = index+len("#{"), false, true
+	pos, raw := t.pos, t.raw
+	t.pos, t.raw = index+len("#{"), false
 	t.nesting++
 	end, closed := t.interpolationBodyEnd()
 	t.nesting--
-	t.pos, t.raw, t.stringInterpolation = pos, raw, stringInterpolation
+	t.pos, t.raw = pos, raw
 
 	return end, closed
 }
@@ -150,51 +143,7 @@ func (t *tokenizer) interpolationBodyEnd() (int, bool) {
 	return len(t.source), false
 }
 
-type interpolationReader struct {
-	source    string
-	tokenizer tokenizer
-}
-
-func newInterpolationReader(source string, dialect *Dialect) interpolationReader {
-	reader := interpolationReader{source: source, tokenizer: newTokenizer(dialect)}
-	reader.tokenizer.quiet = true
-
-	return reader
-}
-
-func (r *interpolationReader) tokens(start, end int) ([]Token, bool) {
-	scanner := &r.tokenizer
-	scanner.source, scanner.pos, scanner.raw = r.source[:end], start+len("#{"), false
-	scanner.tokens = make([]Token, 1, interpolationTokens)
-	scanner.tokens[0] = Token{Span: Span{Start: start, End: scanner.pos}, Kind: InterpolationToken}
-	depth := 0
-
-	for scanner.pos < len(scanner.source) {
-		switch scanner.appendToken().Kind {
-		case InterpolationToken, OpenCurlyToken:
-			depth++
-		case CloseCurlyToken:
-			if depth == 0 {
-				return scanner.tokens, true
-			}
-
-			depth--
-		case WhitespaceToken, CommentToken, IdentToken, FunctionToken, AtKeywordToken, HashToken,
-			StringToken, BadStringToken, URLToken, BadURLToken, DelimToken, NumberToken,
-			PercentageToken, DimensionToken, CDOToken, CDCToken, ColonToken, SemicolonToken,
-			CommaToken, OpenSquareToken, CloseSquareToken, OpenParenToken, CloseParenToken,
-			LineCommentToken, VariableToken, endOfTokens:
-		}
-	}
-
-	return scanner.tokens, false
-}
-
 func (t *tokenizer) use(found int, reportUnclosed bool) {
-	if t.quiet {
-		return
-	}
-
 	item := scanItem{nested: found + 1, unclosed: reportUnclosed}
 
 	if len(t.sinks) > 0 {
@@ -229,10 +178,6 @@ func (t *tokenizer) replay(item scanItem) {
 
 func (t *tokenizer) report(code ErrorCode, start, end int) {
 	found := Error{Span: Span{Start: start, End: end}, Code: code}
-
-	if t.quiet {
-		return
-	}
 
 	if len(t.sinks) > 0 {
 		sink := &t.scans[t.sinks[len(t.sinks)-1]]

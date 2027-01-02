@@ -1,0 +1,10 @@
+A vendor-prefixed url( is read as url( when its name, with its escapes decoded once, loses its
+prefix to url, so -webkit-\75rl( is one token and -webkit-\5c 75rl(, whose name decodes to
+-webkit-\75rl, is a function.
+-- input --
+a { b: -webkit-\75rl(a;b); c: -webkit-\5c 75rl(a;b) }
+-- tree --
+rule 0..53 prelude "a" block 3..52
+  declaration 4..26 name 4..5 "b" prelude "-webkit-\\75rl(a;b)"
+  declaration 27..51 name 27..28 "c" prelude "-webkit-\\5c 75rl(a;b)"
+-- errors --
